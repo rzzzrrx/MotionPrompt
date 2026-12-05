@@ -24,17 +24,17 @@ object SampleProjectSeed {
                 "#F8FAFC",
             ),
             backgroundRules = "Persistent deep space vertical gradient from #0B1026 (top) to #182247 (bottom) with 3-layer parallax starfield at 18% opacity and subtle radial nebula glow behind focal planetoids. Never flash pure white backgrounds.",
-            easingRules = "Primary entrances use spring(damping=14, stiffness=120, mass=0.9) for gentle weightless bounce; camera pans and orbital drifts use cubic-bezier(0.22, 1, 0.36, 1).",
-            captionSafeZoneRule = "Strictly reserve the bottom 22% of the 1080x1920 frame (y: 1498px to 1920px) for kinetic captions. Zero hero planets, labels, or buttons may cross below y=1480px.",
-            typographyAndStyleNotes = "Rounded geometric display headlines (Plus Jakarta Sans Bold, #F8FAFC) with soft 2px #0B1026 halo; monospace telemetry pills (JetBrains Mono) in #7CE8D8 at 14% fill opacity.",
-            museAiPrompt = """
+            easingRules = "Primary entrances use a smooth spring entrance with a gentle, weightless bounce; camera pans and orbital drifts glide with a silky ease-out settle.",
+            captionSafeZoneRule = "Strictly reserve the bottom 22% of the 9:16 vertical frame (bottom fifth) for kinetic captions. Zero hero planets, labels, or buttons may cross into this lower caption band.",
+            typographyAndStyleNotes = "Rounded geometric display headlines (Plus Jakarta Sans Bold, #F8FAFC) with soft #0B1026 contrast halo; clean monospace telemetry pills in #7CE8D8 with a subtle translucent tint.",
+            animationPrompt = """
                 [PHASE A · DESIGN BIBLE · PETIT PLANET 45S COZY SPACE EXPLAINER]
-                Canvas: 1080x1920 (9:16), 30fps, 45 seconds total.
+                Format: 9:16 vertical (1080x1920), 45 seconds total.
                 Palette: Void Indigo #0B1026, Twilight Navy #182247, Lantern Gold #F9D689, Mint Orbit #7CE8D8, Cozy Rose #F48FB1, Cloud White #F8FAFC.
-                Background: Continuous multi-layer parallax starfield over #0B1026 -> #182247 gradient with soft nebula bokeh. Keep background continuous across all scene cuts.
-                Motion Language: Weightless spring physics (damping 14, stiffness 120) for pop-ins; smooth cubic-bezier(0.22, 1, 0.36, 1) for orbital camera sweeps.
-                Safe Zone: Bottom 22% (y > 1498px) strictly reserved for captions. Keep all focal planets, cottages, and callouts between y=260px and y=1420px.
-                Negative Rules: No harsh strobe flashes, no cluttered HUD text, no photorealistic stock footage, no elements overlapping the caption band.
+                Background: Continuous multi-layer parallax starfield over #0B1026 -> #182247 gradient with soft nebula bokeh. Keep the starfield uninterrupted across all scene transitions.
+                Motion Language: Smooth spring entrances with gentle weightless bounce for pop-ins; silky ease-out glides for orbital camera sweeps.
+                Safe Zone: Bottom 22% of the vertical frame strictly reserved for captions. Keep all focal planets, cottages, and callouts comfortably in the upper and middle 78% of the frame.
+                Negative Rules: No harsh strobe flashes, no cluttered HUD text, no photorealistic stock footage, no elements overlapping the bottom caption band.
             """.trimIndent(),
         )
 
@@ -97,27 +97,27 @@ object SampleProjectSeed {
                 transitionIn = "Soft iris bloom from a single #F9D689 star point over the continuous #0B1026 starfield.",
                 placement = "Hero miniature planetoid centered at x=540px, y=760px (diameter 460px), dotted orbital rings extending to x=140..940px. Bottom 22% kept clear.",
                 motionBeats = listOf(
-                    "0.0s-1.2s: Central star point expands with spring(damping=14, stiffness=120) into a stylized pastel-indigo miniature planet.",
-                    "1.2s-3.0s: Two dotted #7CE8D8 orbital paths draw clockwise via stroke-dashoffset animation.",
-                    "3.0s-5.2s: Tiny lantern-glowing moon and miniature floating mailbox enter orbit with gentle bobbing sine wave (+/-12px).",
-                    "5.2s-7.0s: Subtle 1.04x camera push-in with drifting stardust bokeh preparing for surface reveal.",
+                    "0.0s-1.2s: Central star point expands with a smooth spring entrance into a stylized pastel-indigo miniature planet.",
+                    "1.2s-3.0s: Two dotted #7CE8D8 orbital paths draw smoothly clockwise around the planet.",
+                    "3.0s-5.2s: Tiny lantern-glowing moon and miniature floating mailbox enter orbit with a gentle floating bob.",
+                    "5.2s-7.0s: Subtle slow camera push-in with drifting stardust bokeh preparing for surface reveal.",
                 ),
                 negativeConstraints = listOf(
-                    "Do not place any orbital ring or planet edge below y=1480px.",
+                    "Do not place any orbital ring or planet edge inside the bottom 22% caption safe zone.",
                     "No harsh neon glare or fast jittery camera shake.",
                     "No text overlays competing with the bottom caption safe zone.",
                 ),
                 captionSync = "Sync kinetic highlight on 'entire galaxy' at 1.4s and 'five minutes' at 5.0s inside bottom 22% band.",
-                fullMuseAiPrompt = """
-                    Create Scene 1 (0:00-0:07, 1080x1920, 30fps) following the Petit Planet Design Bible.
+                fullAnimationPrompt = """
+                    Create Scene 1 (0:00-0:07, 9:16 vertical) following the Petit Planet Design Bible.
                     Transition In: Soft iris bloom from a single Lantern Gold (#F9D689) star point over the continuous #0B1026 -> #182247 parallax starfield.
-                    Placement: Center a stylized tactile miniature planetoid (460px diameter) at x=540px, y=760px with two inclined dotted Mint Orbit (#7CE8D8) rings. Keep everything strictly above y=1480px (bottom 22% reserved for captions).
+                    Framing: Center a stylized tactile miniature planetoid in the upper-middle frame with two inclined dotted Mint Orbit (#7CE8D8) rings. Keep everything strictly above the bottom 22% caption safe zone.
                     Second-by-Second Motion:
-                    - 0.0s-1.2s: Star bursts smoothly via spring(damping=14, stiffness=120) into the floating planetoid with soft gold rim lighting.
-                    - 1.2s-3.0s: Dotted orbital tracks animate clockwise around the equator.
-                    - 3.0s-5.2s: A tiny glowing moon and floating cottage mailbox glide onto the tracks with gentle +/-12px sine hover.
-                    - 5.2s-7.0s: Smooth 1.04x camera push-in using cubic-bezier(0.22, 1, 0.36, 1) as stardust drifts upward.
-                    Negative Constraints: No elements below y=1480px, no photorealistic textures, no rapid flashing.
+                    - 0.0s-1.2s: Star bursts smoothly with a weightless spring entrance into the floating planetoid with soft gold rim lighting.
+                    - 1.2s-3.0s: Dotted orbital tracks trace clockwise around the equator.
+                    - 3.0s-5.2s: A tiny glowing moon and floating cottage mailbox glide onto the tracks with a gentle floating hover.
+                    - 5.2s-7.0s: Smooth ease-out camera push-in as stardust drifts upward.
+                    Negative Constraints: No elements entering the bottom 22% caption band, no photorealistic textures, no rapid flashing.
                     Caption Sync: Emphasize 'entire galaxy' (1.4s) and 'five minutes' (5.0s) in bottom caption zone.
                 """.trimIndent(),
             ),
@@ -139,16 +139,16 @@ object SampleProjectSeed {
                     "No sharp linear motion; every pop must overshoot softly via spring easing.",
                 ),
                 captionSync = "Sync tile pops to 'starlit gardens' (2.2s), 'winding paths' (4.1s), and 'hillside cottages' (5.8s).",
-                fullMuseAiPrompt = """
-                    Create Scene 2 (0:07-0:15, 1080x1920, 30fps) continuing directly from Scene 1's planetoid.
-                    Transition In: Seamless 35-degree clockwise roll of the miniature planet with no hard cut.
-                    Placement: Frame the upper curved horizon from y=780px to y=1380px so three modular diorama elements rise cleanly into the y=420..1020px showcase area. Bottom 22% stays completely clear.
+                fullAnimationPrompt = """
+                    Create Scene 2 (0:07-0:15, 9:16 vertical) continuing directly from Scene 1's planetoid.
+                    Transition In: Seamless clockwise roll of the miniature planet with no hard cut.
+                    Framing: Frame the upper curved horizon in the middle of the canvas so three modular diorama elements rise cleanly into the upper-middle showcase area. Bottom 22% stays completely clear.
                     Second-by-Second Motion:
                     - 0.0s-1.8s: Smooth camera glide toward the northern hemisphere.
-                    - 1.8s-3.6s: Starlit garden cluster springs upward on the left arc with staggered leaf bounce.
-                    - 3.6s-5.4s: Stepping-stone tiles ripple in one-by-one along the center curve (80ms stagger).
-                    - 5.4s-8.0s: Warm hillside cottage pops on the right crest with gentle looping chimney puff and a floating monospace pill 'CUSTOM BIOME' in #7CE8D8.
-                    Negative Constraints: Never cross below y=1480px, no cluttered labels, no jerky keyframes.
+                    - 1.8s-3.6s: Starlit garden cluster pops upward on the left arc with a gentle staggered spring entrance.
+                    - 3.6s-5.4s: Stepping-stone tiles ripple in one-by-one along the center curve with a quick playful stagger.
+                    - 5.4s-8.0s: Warm hillside cottage pops on the right crest with gentle curling chimney smoke and a floating pill badge 'CUSTOM BIOME' in #7CE8D8.
+                    Negative Constraints: Never cross into the bottom 22% caption zone, no cluttered labels, no jerky motion.
                     Caption Sync: Match diorama pops to 'starlit gardens' (2.2s), 'winding paths' (4.1s), 'hillside cottages' (5.8s).
                 """.trimIndent(),
             ),
@@ -169,14 +169,14 @@ object SampleProjectSeed {
                     "No abrupt lighting cut; color grading must interpolate smoothly over 2.2 seconds.",
                 ),
                 captionSync = "Match lighting shift to 'velvet twilight' (2.5s) and firefly swirl to 'between the trees' (5.6s).",
-                fullMuseAiPrompt = """
-                    Create Scene 3 (0:15-0:22, 1080x1920, 30fps) transforming the Scene 2 hillside into twilight.
+                fullAnimationPrompt = """
+                    Create Scene 3 (0:15-0:22, 9:16 vertical) transforming the Scene 2 hillside into twilight.
                     Transition In: Golden #F9D689 sunlight arc sweeps smoothly from left to right behind the cottage.
-                    Placement: Keep cottage and lantern trees framed at y=600..1240px, celestial sun/moon arc at y=300..650px, bottom 22% strictly clear.
+                    Framing: Keep cottage and lantern trees framed in the center band with the celestial sun-to-moon arc sweeping behind in the upper sky; bottom 22% strictly clear.
                     Second-by-Second Motion:
                     - 0.0s-2.0s: Stylized sun sets gently along the upper orbital arc, warming the horizon.
-                    - 2.0s-4.2s: Sky crossfades into deep twilight #0B1026 as cottage windows warm up with soft #F9D689 emissive glow.
-                    - 4.2s-6.0s: Miniature paper lanterns along the path flicker on sequentially (120ms stagger).
+                    - 2.0s-4.2s: Sky crossfades smoothly into deep twilight #0B1026 as cottage windows warm up with soft #F9D689 glow.
+                    - 4.2s-6.0s: Miniature paper lanterns along the path flicker on sequentially in a gentle wave.
                     - 6.0s-7.0s: Luminous gold and mint fireflies spiral lazily upward through the trees.
                     Negative Constraints: No harsh exposure flashes, no elements entering bottom 22% caption zone.
                     Caption Sync: Time twilight shift with 'velvet twilight' (2.5s) and lantern glow with 'paper lanterns' (4.4s).
@@ -199,16 +199,16 @@ object SampleProjectSeed {
                     "Avoid tiny unreadable icons on the star-skiff; keep silhouette bold and readable on phone screens.",
                 ),
                 captionSync = "Align skiff launch with 'tiny star-skiff' (3.8s) and arrival ripple with 'visit friends' (6.6s).",
-                fullMuseAiPrompt = """
-                    Create Scene 4 (0:22-0:30, 1080x1920, 30fps) expanding from Scene 3 into a multi-planet cluster.
-                    Transition In: Smooth cubic-bezier camera pull-back (1.0x -> 0.42x) turning the twilight planet into the bottom-left node of a 3-world triangle.
-                    Placement: Position three stylized miniature planets inside x=220..860px, y=360..1280px (Home Indigo, Cherry Rose #F48FB1, Mint Observatory #7CE8D8). Reserve bottom 22% for captions.
+                fullAnimationPrompt = """
+                    Create Scene 4 (0:22-0:30, 9:16 vertical) expanding from Scene 3 into a multi-planet cluster.
+                    Transition In: Smooth ease-out camera pull-back turning the twilight planet into the lower-left node of a 3-world triangle.
+                    Framing: Position three stylized miniature planets in a balanced triangle across the upper-middle canvas (Home Indigo, Cherry Rose #F48FB1, Mint Observatory #7CE8D8). Reserve bottom 22% for captions.
                     Second-by-Second Motion:
-                    - 0.0s-2.0s: Camera zooms out as neighboring planets float gently into frame.
+                    - 0.0s-2.0s: Camera zooms out smoothly as neighboring planets float gently into frame.
                     - 2.0s-4.0s: Curved dotted #7CE8D8 flight arcs draw between all three worlds.
                     - 4.0s-6.8s: Miniature star-skiff arcs gracefully from Home Planet to Cherry Rose Planet with a fading #F9D689 stardust trail.
                     - 6.8s-8.0s: Soft concentric landing ripple pulses on arrival.
-                    Negative Constraints: Zero overlap with y > 1480px, no busy HUD clutter.
+                    Negative Constraints: Zero overlap with the bottom 22% caption zone, no busy HUD clutter.
                     Caption Sync: Sync skiff takeoff to 'tiny star-skiff' (3.8s) and ripple to 'visit friends' (6.6s).
                 """.trimIndent(),
             ),
@@ -229,16 +229,16 @@ object SampleProjectSeed {
                     "No dark muddy contrast; maintain crisp rim light on silhouettes.",
                 ),
                 captionSync = "Sync badges to 'meteor seeds' (1.0s) and 'comet tea' (2.6s); draw constellation on 'constellations draw themselves' (4.8s).",
-                fullMuseAiPrompt = """
-                    Create Scene 5 (0:30-0:38, 1080x1920, 30fps) showing cozy rituals and stargazing.
+                fullAnimationPrompt = """
+                    Create Scene 5 (0:30-0:38, 9:16 vertical) showing cozy rituals and stargazing.
                     Transition In: Soft circular ripple wipe from Scene 4's landing ring into a campfire hilltop scene.
-                    Placement: Campfire and two minimalist stargazer silhouettes sit between y=980px and y=1360px; upper sky y=260..920px hosts animated constellation line art. Keep bottom 22% clear.
+                    Framing: Campfire and two minimalist stargazer silhouettes sit in the lower-middle third above the safe zone; the upper sky hosts animated constellation line art. Keep bottom 22% clear.
                     Second-by-Second Motion:
-                    - 0.0s-2.2s: Glowing floating badges for 'Meteor Seed' (#F48FB1) and 'Comet Tea' (#F9D689) pop in with spring easing.
+                    - 0.0s-2.2s: Glowing floating badges for 'Meteor Seed' (#F48FB1) and 'Comet Tea' (#F9D689) pop in with a soft spring entrance.
                     - 2.2s-4.5s: Rising amber campfire sparks float upward and lock into seven luminous star points.
-                    - 4.5s-7.0s: Crisp 2px #7CE8D8 strokes animate between the stars forming a charming cosmos-teacup constellation.
+                    - 4.5s-7.0s: Crisp #7CE8D8 constellation lines trace smoothly between the stars forming a charming cosmos-teacup emblem.
                     - 7.0s-8.0s: Soft shimmer wave sweeps through the constellation.
-                    Negative Constraints: Keep all ground art above y=1420px, no rapid strobing embers.
+                    Negative Constraints: Keep all ground art above the bottom 22% caption zone, no rapid strobing embers.
                     Caption Sync: Match badges to 'meteor seeds' (1.0s), 'comet tea' (2.6s), and line draw to 'constellations' (4.8s).
                 """.trimIndent(),
             ),
@@ -259,16 +259,16 @@ object SampleProjectSeed {
                     "No sudden black cut at 45s; allow 0.5s gentle ambient star fade.",
                 ),
                 captionSync = "Final voiceover lands cleanly at 5.2s leaving 1.8s breathing room on the hero lockup.",
-                fullMuseAiPrompt = """
-                    Create Scene 6 (0:38-0:45, 1080x1920, 30fps) as the closing hero end-card.
+                fullAnimationPrompt = """
+                    Create Scene 6 (0:38-0:45, 9:16 vertical) as the closing hero end-card.
                     Transition In: Scene 5's constellation stars swirl inward to reform the glowing hero Petit Planet.
-                    Placement: Hero planet at x=540px, y=620px (340px diameter), bold display title 'PETIT PLANET' (#F8FAFC) at y=980px, and subtle pill badge 'CLAIM YOUR COSMOS' (#7CE8D8 outline) at y=1140px. Bottom 22% stays clean for final captions.
+                    Framing: Hero planet centered in the upper half, bold display title 'PETIT PLANET' (#F8FAFC) below it, and subtle pill badge 'CLAIM YOUR COSMOS' (#7CE8D8 outline) underneath. Bottom 22% stays clean for final captions.
                     Second-by-Second Motion:
                     - 0.0s-2.0s: Star convergence reforms the rotating planet with soft golden rim glow.
-                    - 2.0s-3.8s: Title lockup glides upward 24px via spring(damping=14, stiffness=120).
+                    - 2.0s-3.8s: Title lockup glides upward gently with a smooth spring entrance.
                     - 3.8s-5.4s: Pill CTA fades in with a slow diagonal sheen sweep.
                     - 5.4s-7.0s: Calm weightless idle drift with gently twinkling background stars.
-                    Negative Constraints: Keep CTA above y=1260px, no jarring abrupt ending.
+                    Negative Constraints: Keep CTA well above the bottom 22% caption band, no jarring abrupt ending.
                     Caption Sync: Voiceover finishes by 5.2s so the final 1.8s breathes cleanly.
                 """.trimIndent(),
             ),
@@ -276,21 +276,21 @@ object SampleProjectSeed {
 
         val finalAssembly = FinalAssemblyPrompt(
             title = "Master 45s Stitch + Audio & Caption Sync",
-            stitchingNotes = "Concatenate Scenes 1-6 on a single continuous 30fps Remotion composition (1350 frames) sharing one persistent parallax starfield background layer so scene transitions feel like one continuous camera flight.",
-            audioAndCaptionSyncNotes = "Layer warm lo-fi kalimba/ambient synth bed at -18 LUFS ducking -4dB under voiceover (-14 LUFS). Place animated 2-line captions inside y=1540..1780px (bottom 22% safe zone) with active word highlight in #F9D689.",
+            stitchingNotes = "Stitch Scenes 1-6 into one continuous 45-second timeline sharing a persistent parallax starfield background layer so scene transitions feel like a single uninterrupted camera flight.",
+            audioAndCaptionSyncNotes = "Layer warm lo-fi kalimba/ambient synth bed at -18 LUFS ducking -4dB under voiceover (-14 LUFS). Place animated 2-line captions inside the bottom 22% safe zone with active word highlight in #F9D689.",
             fullAssemblyPrompt = """
-                [FINAL ASSEMBLY · REMOTION / MUSE AI MASTER COMPOSITION]
-                Composition: 1080x1920, 30fps, 1350 frames (45.0s).
-                Shared Persistent Layer: Mount the #0B1026 -> #182247 starfield and subtle nebula parallax underneath all <Sequence> blocks so transitions between scenes never reset star positions.
-                Sequence Map:
-                - Scene 1: frames 0..210 (0:00-0:07) · 12-frame smooth spring overlap into Scene 2
-                - Scene 2: frames 210..450 (0:07-0:15) · continuous horizon roll into Scene 3
-                - Scene 3: frames 450..660 (0:15-0:22) · camera zoom-out bridge into Scene 4
-                - Scene 4: frames 660..900 (0:22-0:30) · arrival ripple transition into Scene 5
-                - Scene 5: frames 900..1140 (0:30-0:38) · star-convergence transition into Scene 6
-                - Scene 6: frames 1140..1350 (0:38-0:45) · gentle 15-frame starlight tail fade
-                Audio Mix: Warm cozy space lo-fi bed at -18 LUFS with subtle whoosh/chime foley on spring pops; voiceover mastered at -14 LUFS.
-                Captions: Render centered kinetic captions exclusively inside y=1540..1780px (bottom 22% safe zone), Plus Jakarta Sans Bold 54px, #F8FAFC base with #F9D689 active-word highlight and soft #0B1026 pill backdrop.
+                [FINAL ASSEMBLY · MASTER 45S TIMELINE]
+                Format: 9:16 vertical (1080x1920), 45.0 seconds total.
+                Shared Persistent Layer: Keep the #0B1026 -> #182247 starfield and subtle nebula parallax running continuously underneath all scenes so transitions never reset star positions.
+                Timeline Map:
+                - Scene 1 (0:00-0:07) · smooth overlapping spring transition into Scene 2
+                - Scene 2 (0:07-0:15) · continuous horizon roll into Scene 3
+                - Scene 3 (0:15-0:22) · smooth camera zoom-out bridge into Scene 4
+                - Scene 4 (0:22-0:30) · arrival ripple transition into Scene 5
+                - Scene 5 (0:30-0:38) · star-convergence transition into Scene 6
+                - Scene 6 (0:38-0:45) · gentle 0.5s starlight tail fade
+                Audio Mix: Warm cozy space lo-fi bed at -18 LUFS with subtle whoosh/chime foley on pop-ins; voiceover mastered at -14 LUFS.
+                Captions: Render centered kinetic captions exclusively inside the bottom 22% safe zone, bold rounded sans-serif, #F8FAFC base with #F9D689 active-word highlight and soft #0B1026 pill backdrop.
             """.trimIndent(),
         )
 

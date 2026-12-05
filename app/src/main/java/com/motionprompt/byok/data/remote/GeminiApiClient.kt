@@ -26,28 +26,33 @@ class GeminiApiClient(
     private val json: Json,
 ) {
 
-    suspend fun testApiKey(
-        apiKey: String,
-        model: GeminiModel = GeminiModel.REFINEMENT,
-    ): String = withContext(Dispatchers.IO) {
-        val payload = GeminiGenerateRequest(
-            contents = listOf(
-                GeminiContent(
-                    role = "user",
-                    parts = listOf(GeminiPart(text = "Reply with OK.")),
-                )
-            ),
-            generationConfig = GeminiGenerationConfig(
-                temperature = 0.0,
-                maxOutputTokens = 16,
-            ),
-        )
-        executeGenerateContent(
-            apiKey = apiKey,
-            model = model,
-            payload = payload,
-        )
-        "Connected via ${model.apiId}"
+    suspend fun testApiKey(apiKey: String): String = withContext(Dispatchers.IO) {
+        val cleanKey = sanitizeApiKey(apiKey)
+        if (cleanKey.isEmpty()) {
+            throw DomainError.MissingApiKey
+        }
+
+        val request = Request.Builder()
+            .url(BASE_URL)
+            .get()
+            .addHeader("x-goog-api-key", cleanKey)
+            .build()
+
+        val response = try {
+            httpClient.newCall(request).execute()
+        } catch (e: IOException) {
+            throw DomainError.NetworkError(
+                "Network error: ${e.message?.take(120) ?: "Check your internet connection and try again."}"
+            )
+        }
+
+        response.use { httpResponse ->
+            val rawBody = httpResponse.body?.string().orEmpty()
+            if (!httpResponse.isSuccessful) {
+                throw mapHttpError(httpResponse.code, rawBody, model = null)
+            }
+            "Connected to Gemini API"
+        }
     }
 
     suspend fun generatePromptPack(
@@ -123,6 +128,7 @@ class GeminiApiClient(
         schema: JsonObject,
         temperature: Double,
     ): String {
+        val resolvedTemperature = if (model.omitSamplingOverrides) null else temperature
         val payload = GeminiGenerateRequest(
             systemInstruction = GeminiContent(
                 parts = listOf(GeminiPart(text = systemPrompt)),
@@ -134,7 +140,7 @@ class GeminiApiClient(
                 )
             ),
             generationConfig = GeminiGenerationConfig(
-                temperature = temperature,
+                temperature = resolvedTemperature,
                 responseMimeType = "application/json",
                 responseSchema = schema,
             ),
@@ -151,7 +157,7 @@ class GeminiApiClient(
         model: GeminiModel,
         payload: GeminiGenerateRequest,
     ): String {
-        val cleanKey = apiKey.trim()
+        val cleanKey = sanitizeApiKey(apiKey)
         if (cleanKey.isEmpty()) {
             throw DomainError.MissingApiKey
         }
@@ -167,14 +173,16 @@ class GeminiApiClient(
 
         val response = try {
             httpClient.newCall(request).execute()
-        } catch (_: IOException) {
-            throw DomainError.NetworkError()
+        } catch (e: IOException) {
+            throw DomainError.NetworkError(
+                "Network error: ${e.message?.take(120) ?: "Check your internet connection and try again."}"
+            )
         }
 
         response.use { httpResponse ->
             val rawBody = httpResponse.body?.string().orEmpty()
             if (!httpResponse.isSuccessful) {
-                throw mapHttpError(httpResponse.code, rawBody, model)
+                throw mapHttpError(httpResponse.code, rawBody, model = model)
             }
 
             val parsed = try {
@@ -183,8 +191,8 @@ class GeminiApiClient(
                 throw DomainError.ParseError()
             }
 
-            val text = parsed.candidates
-                .firstOrNull()
+            val firstCandidate = parsed.candidates.firstOrNull()
+            val text = firstCandidate
                 ?.content
                 ?.parts
                 ?.mapNotNull { it.text }
@@ -193,8 +201,12 @@ class GeminiApiClient(
                 .orEmpty()
 
             if (text.isEmpty()) {
+                val reasonSuffix = firstCandidate?.finishReason
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { " (finishReason=$it)" }
+                    .orEmpty()
                 throw DomainError.ParseError(
-                    "Gemini returned an empty response. Please try generating again."
+                    "Gemini returned an empty response$reasonSuffix. Please try generating again."
                 )
             }
             return stripCodeFence(text)
@@ -219,12 +231,23 @@ class GeminiApiClient(
             .trim()
     }
 
-    private fun mapHttpError(code: Int, rawBody: String, model: GeminiModel): DomainError {
+    private fun sanitizeApiKey(apiKey: String): String =
+        apiKey.filterNot { it.isWhitespace() }
+
+    private fun mapHttpError(code: Int, rawBody: String, model: GeminiModel?): DomainError {
         val serverMessage = try {
-            json.decodeFromString<GeminiErrorEnvelope>(rawBody).error?.message
+            val errorBody = json.decodeFromString<GeminiErrorEnvelope>(rawBody).error
+            errorBody?.message?.takeIf { it.isNotBlank() }
+                ?: errorBody?.status?.takeIf { it.isNotBlank() }
         } catch (_: SerializationException) {
             null
         }
+        val shortDetail = (serverMessage ?: rawBody)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(180)
+            .takeIf { it.isNotBlank() }
+        val httpSummary = if (shortDetail != null) "HTTP $code: $shortDetail" else "HTTP $code"
         val lower = (serverMessage ?: rawBody).lowercase()
 
         return when {
@@ -232,10 +255,10 @@ class GeminiApiClient(
                 lower.contains("api key not valid") ||
                 lower.contains("api_key_invalid") -> {
                 DomainError.InvalidApiKey(
-                    "Your Gemini API key was rejected (HTTP $code). Verify the key in Google AI Studio and try again."
+                    "API key rejected ($httpSummary). Verify the key in Google AI Studio and try again."
                 )
             }
-            model.requiresPaidTier && (
+            model != null && model.requiresPaidTier && (
                 code == 429 ||
                     code == 403 ||
                     code == 404 ||
@@ -250,36 +273,36 @@ class GeminiApiClient(
                     lower.contains("failed_precondition")
                 ) -> {
                 DomainError.PaidTierRequired(
-                    "${model.apiId} requires a Paid Tier Gemini API key with billing enabled (HTTP $code). " +
-                        "If you're using a free-tier key, switch to ${GeminiModel.DEFAULT.apiId} or ${GeminiModel.REFINEMENT.apiId} in API Key Settings."
+                    "${model.apiId} requires a Paid Tier API key ($httpSummary). " +
+                        "Switch to ${GeminiModel.DEFAULT.apiId} or ${GeminiModel.REFINEMENT.apiId} in API Key Settings if you're on the free tier."
                 )
             }
             code == 429 || lower.contains("resource_exhausted") || lower.contains("quota") -> {
                 DomainError.RateLimited(
-                    "Rate limit reached (HTTP 429). Wait a few seconds or switch to gemini-3.5-flash-lite in API Key Settings."
+                    "Rate limit or quota reached ($httpSummary). Wait a moment or switch to ${GeminiModel.REFINEMENT.apiId}."
                 )
             }
             code == 403 || lower.contains("permission_denied") -> {
                 DomainError.InvalidApiKey(
-                    "Your Gemini API key was rejected (HTTP $code). Verify the key in Google AI Studio and try again."
+                    "Access denied ($httpSummary). Verify your API key permissions in Google AI Studio."
                 )
             }
             code == 404 -> {
+                val target = model?.let { "Model '${it.apiId}'" } ?: "Gemini endpoint"
                 DomainError.ApiError(
-                    message = "Model '${model.apiId}' is unavailable for this key (HTTP 404). Try switching models in API Key Settings.",
+                    message = "$target unavailable ($httpSummary).",
                     httpCode = code,
                 )
             }
             code in 500..599 -> {
                 DomainError.ApiError(
-                    message = "Gemini servers are temporarily busy (HTTP $code). Please retry in a moment.",
+                    message = "Gemini server error ($httpSummary). Please retry in a moment.",
                     httpCode = code,
                 )
             }
             else -> {
-                val detail = serverMessage?.take(160)?.takeIf { it.isNotBlank() }
                 DomainError.ApiError(
-                    message = detail ?: "Request failed with HTTP $code. Please try again.",
+                    message = "Gemini request failed ($httpSummary).",
                     httpCode = code,
                 )
             }

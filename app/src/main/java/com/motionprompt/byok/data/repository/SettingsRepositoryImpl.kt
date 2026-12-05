@@ -24,7 +24,7 @@ class SettingsRepositoryImpl @Inject constructor(
         secureSettingsDataStore.getSelectedModel()
 
     override suspend fun saveApiKey(rawKey: String) {
-        secureSettingsDataStore.saveApiKey(rawKey)
+        secureSettingsDataStore.saveApiKey(rawKey.filterNot { it.isWhitespace() })
     }
 
     override suspend fun clearApiKey() {
@@ -35,16 +35,13 @@ class SettingsRepositoryImpl @Inject constructor(
         secureSettingsDataStore.selectModel(model)
     }
 
-    override suspend fun testApiKey(
-        candidateKey: String,
-        model: GeminiModel,
-    ): Result<String> {
-        val trimmed = candidateKey.trim()
-        if (trimmed.isEmpty()) {
+    override suspend fun testApiKey(candidateKey: String): Result<String> {
+        val cleanKey = candidateKey.filterNot { it.isWhitespace() }
+        if (cleanKey.isEmpty()) {
             return Result.failure(DomainError.MissingApiKey)
         }
         return runCatching {
-            geminiApiClient.testApiKey(trimmed, model)
+            geminiApiClient.testApiKey(cleanKey)
         }
     }
 }

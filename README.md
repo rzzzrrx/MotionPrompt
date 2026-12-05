@@ -1,6 +1,6 @@
 # MotionPrompt BYOK
 
-A clean, dark-mode native Android app (**Kotlin · Jetpack Compose · Material 3 · minSdk 26**) that turns any video idea into structured **Remotion / Muse AI** animation prompt chains—completely on-device with **Bring Your Own Key (BYOK)** Gemini API access.
+A clean, dark-mode native Android app (**Kotlin · Jetpack Compose · Material 3 · minSdk 26**) that turns any video idea into structured, universal **AI animation prompt chains** usable with any AI video, motion, or animation tool—completely on-device with **Bring Your Own Key (BYOK)** Gemini API access.
 
 ## Download
 
@@ -24,12 +24,12 @@ MotionPrompt BYOK contains **zero hardcoded API keys** and requires **no Firebas
 ## Features
 
 - **Strict JSON Prompt Chain Generation (`responseSchema`)**:
-  - **Phase A · Design Bible**: Hex color palette swatches, persistent background rules, easing curves, and a strict **bottom 22% caption safe zone**.
+  - **Phase A · Design Bible**: Hex color palette swatches, persistent background rules, plain-language motion & easing direction, and a strict **bottom 22% caption safe zone**.
   - **Storyboard & Script**: 6–8s scene timeline with timestamps, voiceover lines, visual beats, and a one-tap **Copy Script** button.
-  - **Scene Prompts (1..N)**: Copy-ready Muse AI / Remotion prompts with transition-in, canvas placement, second-by-second motion beats, negative constraints, and caption sync.
-  - **Final Assembly Prompt**: Master sequence stitching, persistent background layering, audio ducking, and caption sync.
+  - **Scene Prompts (1..N)**: Copy-ready universal animation prompts with transition-in, framing, second-by-second motion beats, negative constraints, and caption sync.
+  - **Final Assembly Prompt**: Master timeline stitching, persistent background layering, audio ducking, and caption sync.
 - **One-Tap Workflow**: Copy button, persistent **Done** checkboxes (Room database), and per-card **Refine** powered by `gemini-3.5-flash-lite`.
-- **Flexible Brief Builder**: Topic, Duration (`30s` / `45s` / `60s`), Aspect Ratio (`9:16` / `16:9`), Visual Style (`Space Explainer`, `Cozy Game Promo`, `Minimal Tech`, or `Custom`), and Language (`English` / `Indonesian`).
+- **Flexible Brief Builder**: Topic, Duration (`30s` / `45s` / `60s`), Aspect Ratio (`9:16` / `16:9`), Visual Style (`Space Explainer`, `Cozy Game Promo`, `Minimal Tech`, or `Custom`), Language (`English` / `Indonesian`), and optional **Target AI** (`Universal (Any AI)`, `AI Video (Veo / Runway / Kling)`, or `Code Animation (Remotion / Three.js)`).
 - **Markdown Export**: Share the complete prompt pack via the Android Share Sheet.
 
 ## Building & Publishing Releases (GitHub Actions)

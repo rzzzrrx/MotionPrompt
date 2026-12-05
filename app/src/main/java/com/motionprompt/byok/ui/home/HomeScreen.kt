@@ -105,7 +105,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "BYOK · Remotion & Muse AI",
+                            text = "BYOK · Universal Motion Prompts",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
                         )
@@ -397,7 +397,7 @@ private fun EmptyProjectsState(
             style = MaterialTheme.typography.titleLarge,
         )
         Text(
-            text = "Create your first Remotion / Muse AI animation prompt chain from any video idea.",
+            text = "Create your first AI animation prompt chain from any video idea.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary,
         )

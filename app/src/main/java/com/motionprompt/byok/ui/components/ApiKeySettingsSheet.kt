@@ -311,7 +311,7 @@ private fun ApiKeySettingsSheetContent(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Paid Tier Only: ${uiState.selectedModel.apiId} requires a billing-enabled Gemini API key. Free-tier keys will fail — tap Test Key to check, or switch to ${GeminiModel.DEFAULT.apiId} (default).",
+                            text = "Paid Tier Only: ${uiState.selectedModel.apiId} requires a billing-enabled Gemini API key. Free-tier keys will fail during generation — switch to ${GeminiModel.DEFAULT.apiId} (default) if you're on the free tier.",
                             style = MaterialTheme.typography.bodySmall,
                             color = WarningAmber,
                         )

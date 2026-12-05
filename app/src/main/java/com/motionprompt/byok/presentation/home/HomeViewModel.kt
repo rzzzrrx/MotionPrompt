@@ -84,6 +84,9 @@ class HomeViewModel @Inject constructor(
             is HomeUiAction.LanguageSelected -> {
                 createFormState.update { it.copy(language = action.option) }
             }
+            is HomeUiAction.TargetAiSelected -> {
+                createFormState.update { it.copy(targetAi = action.option) }
+            }
             HomeUiAction.GenerateProject -> generateProject()
             is HomeUiAction.DeleteProject -> deleteProject(action.projectId)
             HomeUiAction.ClearError -> {
@@ -105,6 +108,7 @@ class HomeViewModel @Inject constructor(
                 visualStyle = form.visualStyle,
                 customStyleDescription = form.customStyleDescription.trim(),
                 language = form.language,
+                targetAi = form.targetAi,
             )
             val result = projectRepository.createAndGenerateProject(request)
             result.fold(

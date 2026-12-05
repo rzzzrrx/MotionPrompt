@@ -13,29 +13,32 @@ import kotlinx.serialization.json.putJsonObject
 object PromptSchemaBuilder {
 
     const val SYSTEM_INSTRUCTION = """
-        You are MotionPrompt Director, an elite motion-graphics architect specializing in Remotion and Muse AI animation prompt chains.
+        You are MotionPrompt Director, an elite visual and motion-design director who creates clear, structured animation prompt chains usable with any AI video, motion-graphics, or animation tool.
         Every output you generate must be production-ready, concrete, visually cohesive, and strictly aligned with the requested JSON schema.
+        Unless the user explicitly requests Code Animation output, write clean, universal visual & motion direction using natural timing, camera moves, explicit hex colors, layout safe zones, and plain-language easing descriptions (such as "smooth spring entrance", "gentle ease-out glide", or "soft settle") — with NO framework-specific code syntax like Remotion spring({ fps: 30... }), cubic-bezier(...), <Sequence>, or tool-specific jargon.
         Always enforce:
-        1. Phase A Design Bible with explicit hex colors, continuous background rules, spring/cubic-bezier easing curves, and a strict bottom 22% caption safe zone.
-        2. Storyboard scenes of 6-8 seconds each with exact timestamps (MM:SS), voiceover lines, and clear visual beats.
-        3. One copyable Muse AI / Remotion Scene Prompt per scene containing transition-in, explicit canvas placement, second-by-second motion beats, negative constraints, and caption sync.
-        4. A Final Assembly Prompt detailing master composition stitching, persistent background layering, audio ducking, and caption sync.
+        1. Phase A Design Bible with explicit hex colors, continuous background rules, plain-language motion/easing direction, and a strict bottom 22% caption safe zone.
+        2. Storyboard scenes of 6-8 seconds each with exact timestamps (M:SS), voiceover lines, and clear visual beats.
+        3. One copyable Animation Scene Prompt per scene containing transition-in, explicit canvas placement, second-by-second motion beats, negative constraints, and caption sync.
+        4. A Final Assembly Prompt detailing master timeline stitching, persistent background continuity, audio ducking, and caption sync.
     """
 
     fun buildGenerationUserPrompt(request: CreateProjectRequest): String = buildString {
         appendLine("Generate a complete MotionPrompt chain for the following video brief:")
         appendLine("- Video Topic: ${request.topic.trim()}")
         appendLine("- Target Duration: ${request.duration.seconds} seconds (${request.duration.sceneRangeHint})")
-        appendLine("- Aspect Ratio & Canvas: ${request.aspectRatio.value} (${request.aspectRatio.resolutionHint}, 30fps)")
+        appendLine("- Aspect Ratio & Canvas: ${request.aspectRatio.value} (${request.aspectRatio.resolutionHint})")
         appendLine("- Visual Style: ${request.resolvedStyleLabel}")
         appendLine("- Style Direction: ${request.resolvedStylePrompt}")
         appendLine("- Language Rule: ${request.language.promptInstruction}")
+        appendLine("- Target AI: ${request.targetAi.label}")
+        appendLine("- Target AI Direction: ${request.targetAi.promptInstruction}")
         appendLine()
         appendLine("Requirements:")
         appendLine("1. Ensure storyboard timestamps sum seamlessly from 0:00 to 0:${request.duration.seconds} with 6-8s per scene.")
         appendLine("2. The number of scenePrompts MUST match the number of storyboard scenes (1-to-1).")
         appendLine("3. Every hex color in colorPaletteHex must be a valid 6-digit hex code like #0B1026.")
-        appendLine("4. Every fullMuseAiPrompt, museAiPrompt, and fullAssemblyPrompt must be self-contained and ready for one-tap copy-paste into Muse AI or Remotion.")
+        appendLine("4. Every animationPrompt, fullAnimationPrompt, and fullAssemblyPrompt must be self-contained, copy-ready, and strictly follow the Target AI Direction above.")
     }
 
     fun buildDesignBibleSchema(): JsonObject = buildJsonObject {
@@ -44,10 +47,10 @@ object PromptSchemaBuilder {
             putStringProp("summary", "Concise summary of the visual motion system.")
             putStringArrayProp("colorPaletteHex", "5 to 6 valid hex color codes (e.g. #0B1026).")
             putStringProp("backgroundRules", "Persistent background, lighting, and layer continuity rules.")
-            putStringProp("easingRules", "Explicit spring and cubic-bezier easing specifications.")
-            putStringProp("captionSafeZoneRule", "Explicit bottom 22% caption safe zone pixel and layout rule.")
-            putStringProp("typographyAndStyleNotes", "Font style, contrast halo, and UI badge styling notes.")
-            putStringProp("museAiPrompt", "Complete copyable Phase A Design Bible prompt for Muse AI / Remotion.")
+            putStringProp("easingRules", "Motion feel and easing direction (plain-language descriptions like smooth spring entrance or gentle ease-out glide unless code animation is requested).")
+            putStringProp("captionSafeZoneRule", "Explicit bottom 22% caption safe zone layout rule.")
+            putStringProp("typographyAndStyleNotes", "Font style, contrast halo, and visual badge styling notes.")
+            putStringProp("animationPrompt", "Complete copyable Phase A Design Bible animation prompt.")
         }
         putJsonArray("required") {
             add("summary")
@@ -56,7 +59,7 @@ object PromptSchemaBuilder {
             add("easingRules")
             add("captionSafeZoneRule")
             add("typographyAndStyleNotes")
-            add("museAiPrompt")
+            add("animationPrompt")
         }
     }
 
@@ -91,7 +94,7 @@ object PromptSchemaBuilder {
             putStringArrayProp("motionBeats", "3 to 5 second-by-second motion beats (e.g. 0.0s-2.0s: ...).")
             putStringArrayProp("negativeConstraints", "2 to 4 explicit negative constraints to avoid artifacts.")
             putStringProp("captionSync", "Exact caption highlight timing synced to voiceover beats.")
-            putStringProp("fullMuseAiPrompt", "Complete copy-ready Muse AI / Remotion prompt combining all rules.")
+            putStringProp("fullAnimationPrompt", "Complete copy-ready animation prompt combining transition, framing, motion beats, negative constraints, and caption sync.")
         }
         putJsonArray("required") {
             add("sceneNumber")
@@ -102,7 +105,7 @@ object PromptSchemaBuilder {
             add("motionBeats")
             add("negativeConstraints")
             add("captionSync")
-            add("fullMuseAiPrompt")
+            add("fullAnimationPrompt")
         }
     }
 
@@ -112,7 +115,7 @@ object PromptSchemaBuilder {
             putStringProp("title", "Final assembly step title.")
             putStringProp("stitchingNotes", "Sequence stitching and continuous background layer instructions.")
             putStringProp("audioAndCaptionSyncNotes", "Voiceover, BGM ducking, SFX, and bottom 22% caption sync notes.")
-            putStringProp("fullAssemblyPrompt", "Complete copy-ready Final Assembly prompt for Muse AI / Remotion.")
+            putStringProp("fullAssemblyPrompt", "Complete copy-ready Final Assembly animation prompt.")
         }
         putJsonArray("required") {
             add("title")
@@ -134,7 +137,7 @@ object PromptSchemaBuilder {
             }
             putJsonObject("scenePrompts") {
                 put("type", "ARRAY")
-                put("description", "One detailed Muse AI / Remotion scene prompt per storyboard scene.")
+                put("description", "One detailed copyable animation prompt per storyboard scene.")
                 put("items", buildScenePromptSchema())
             }
             put("finalAssembly", buildFinalAssemblySchema())
@@ -157,12 +160,12 @@ object PromptSchemaBuilder {
         appendLine("- Summary: ${bible.summary}")
         appendLine("- Palette: ${bible.colorPaletteHex.joinToString(", ")}")
         appendLine("- Background: ${bible.backgroundRules}")
-        appendLine("- Easing: ${bible.easingRules}")
+        appendLine("- Motion & Easing: ${bible.easingRules}")
         appendLine("- Safe Zone: ${bible.captionSafeZoneRule}")
         appendLine("- Typography: ${bible.typographyAndStyleNotes}")
-        appendLine("- Prompt: ${bible.museAiPrompt}")
+        appendLine("- Prompt: ${bible.animationPrompt}")
         appendLine()
-        appendLine("Return the updated Design Bible strictly matching the JSON schema while keeping the bottom 22% caption safe zone intact.")
+        appendLine("Return the updated Design Bible strictly matching the JSON schema while keeping the bottom 22% caption safe zone intact and preserving the existing prompt style unless asked otherwise.")
     }
 
     fun buildRefineScenePrompt(project: Project, scene: ScenePrompt, instruction: String): String = buildString {
@@ -178,9 +181,9 @@ object PromptSchemaBuilder {
         appendLine("- Motion Beats: ${scene.motionBeats.joinToString(" | ")}")
         appendLine("- Negative Constraints: ${scene.negativeConstraints.joinToString(" | ")}")
         appendLine("- Caption Sync: ${scene.captionSync}")
-        appendLine("- Full Prompt: ${scene.fullMuseAiPrompt}")
+        appendLine("- Full Prompt: ${scene.fullAnimationPrompt}")
         appendLine()
-        appendLine("Keep sceneNumber=${scene.sceneNumber} and timeRange=\"${scene.timeRange}\". Return the refined ScenePrompt strictly matching the JSON schema.")
+        appendLine("Keep sceneNumber=${scene.sceneNumber} and timeRange=\"${scene.timeRange}\". Preserve the existing prompt style unless asked otherwise. Return the refined ScenePrompt strictly matching the JSON schema.")
     }
 
     fun buildRefineFinalAssemblyPrompt(project: Project, instruction: String): String = buildString {

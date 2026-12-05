@@ -26,9 +26,9 @@ class MarkdownExporter @Inject constructor() {
         appendLine("- **Caption Safe Zone:** ${pack.designBible.captionSafeZoneRule}")
         appendLine("- **Typography & Style:** ${pack.designBible.typographyAndStyleNotes}")
         appendLine()
-        appendLine("### Copyable Design Bible Prompt (Muse AI / Remotion)")
+        appendLine("### Copyable Design Bible Prompt")
         appendLine("```text")
-        appendLine(pack.designBible.museAiPrompt.trim())
+        appendLine(pack.designBible.animationPrompt.trim())
         appendLine("```")
         appendLine()
         appendLine("---")
@@ -43,7 +43,7 @@ class MarkdownExporter @Inject constructor() {
         }
         appendLine("---")
         appendLine()
-        appendLine("## Scene Prompts (Muse AI / Remotion)")
+        appendLine("## Animation Scene Prompts")
         appendLine()
         pack.scenePrompts.forEach { scene ->
             appendLine("### Scene ${scene.sceneNumber} · ${scene.title} (${scene.timeRange})")
@@ -60,7 +60,7 @@ class MarkdownExporter @Inject constructor() {
             }
             appendLine()
             appendLine("```text")
-            appendLine(scene.fullMuseAiPrompt.trim())
+            appendLine(scene.fullAnimationPrompt.trim())
             appendLine("```")
             appendLine()
         }

@@ -50,7 +50,10 @@ class ApiKeySettingsViewModel @Inject constructor(
         when (action) {
             is ApiKeySettingsUiAction.KeyInputChanged -> {
                 draftState.update {
-                    it.copy(keyInput = action.value, testStatus = KeyTestStatus.Idle)
+                    it.copy(
+                        keyInput = sanitizeApiKey(action.value),
+                        testStatus = KeyTestStatus.Idle,
+                    )
                 }
             }
             ApiKeySettingsUiAction.ToggleKeyVisibility -> {
@@ -67,15 +70,15 @@ class ApiKeySettingsViewModel @Inject constructor(
     }
 
     private fun saveKey() {
-        val trimmed = draftState.value.keyInput.trim()
-        if (trimmed.isEmpty()) {
+        val cleanKey = sanitizeApiKey(draftState.value.keyInput)
+        if (cleanKey.isEmpty()) {
             draftState.update {
                 it.copy(testStatus = KeyTestStatus.Error("Paste your Gemini API key before saving."))
             }
             return
         }
         viewModelScope.launch {
-            settingsRepository.saveApiKey(trimmed)
+            settingsRepository.saveApiKey(cleanKey)
             draftState.update {
                 it.copy(
                     keyInput = "",
@@ -88,8 +91,10 @@ class ApiKeySettingsViewModel @Inject constructor(
 
     private fun testKey() {
         viewModelScope.launch {
-            val typedKey = draftState.value.keyInput.trim()
-            val candidateKey = typedKey.ifEmpty { settingsRepository.getApiKey().orEmpty() }
+            val typedKey = sanitizeApiKey(draftState.value.keyInput)
+            val candidateKey = typedKey.ifEmpty {
+                sanitizeApiKey(settingsRepository.getApiKey().orEmpty())
+            }
             if (candidateKey.isEmpty()) {
                 draftState.update {
                     it.copy(testStatus = KeyTestStatus.Error(DomainError.MissingApiKey.message))
@@ -98,18 +103,22 @@ class ApiKeySettingsViewModel @Inject constructor(
             }
 
             draftState.update { it.copy(testStatus = KeyTestStatus.Testing) }
-            val selectedModel = settingsRepository.getSelectedModel()
-            val result = settingsRepository.testApiKey(candidateKey, selectedModel)
+            val result = settingsRepository.testApiKey(candidateKey)
             result.fold(
                 onSuccess = { message ->
                     if (typedKey.isNotEmpty()) {
                         settingsRepository.saveApiKey(typedKey)
                     }
+                    val statusPrefix = if (typedKey.isNotEmpty()) {
+                        "Key verified & saved"
+                    } else {
+                        "Key verified"
+                    }
                     draftState.update {
                         it.copy(
                             keyInput = "",
                             isKeyVisible = false,
-                            testStatus = KeyTestStatus.Success("Key verified & saved · $message"),
+                            testStatus = KeyTestStatus.Success("$statusPrefix · $message"),
                         )
                     }
                 },
@@ -125,6 +134,9 @@ class ApiKeySettingsViewModel @Inject constructor(
             )
         }
     }
+
+    private fun sanitizeApiKey(raw: String): String =
+        raw.filterNot { it.isWhitespace() }
 
     private fun clearKey() {
         viewModelScope.launch {

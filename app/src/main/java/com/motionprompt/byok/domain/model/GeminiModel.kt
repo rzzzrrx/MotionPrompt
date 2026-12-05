@@ -5,11 +5,13 @@ enum class GeminiModel(
     val displayName: String,
     val subtitle: String,
     val requiresPaidTier: Boolean = false,
+    val omitSamplingOverrides: Boolean = false,
 ) {
     GEMINI_4_HYDROGEN(
         apiId = "gemini-4-hydrogen",
         displayName = "gemini-4-hydrogen",
         subtitle = "Default · Best quality for free & paid tiers",
+        omitSamplingOverrides = true,
     ),
     GEMINI_3_5_FLASH_LITE(
         apiId = "gemini-3.5-flash-lite",
@@ -21,6 +23,7 @@ enum class GeminiModel(
         displayName = "Gemini 4 Neon — Paid Tier Only",
         subtitle = "gemini-4-neon · Highest quality (requires billed API key)",
         requiresPaidTier = true,
+        omitSamplingOverrides = true,
     );
 
     companion object {

@@ -6,6 +6,7 @@ import com.motionprompt.byok.domain.model.DurationOption
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.LanguageOption
 import com.motionprompt.byok.domain.model.Project
+import com.motionprompt.byok.domain.model.TargetAiOption
 import com.motionprompt.byok.domain.model.VisualStyleOption
 
 @Immutable
@@ -17,6 +18,7 @@ data class CreateProjectFormState(
     val visualStyle: VisualStyleOption = VisualStyleOption.SPACE_EXPLAINER,
     val customStyleDescription: String = "",
     val language: LanguageOption = LanguageOption.ENGLISH,
+    val targetAi: TargetAiOption = TargetAiOption.UNIVERSAL,
     val isGenerating: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -45,6 +47,7 @@ sealed interface HomeUiAction {
     data class VisualStyleSelected(val option: VisualStyleOption) : HomeUiAction
     data class CustomStyleChanged(val value: String) : HomeUiAction
     data class LanguageSelected(val option: LanguageOption) : HomeUiAction
+    data class TargetAiSelected(val option: TargetAiOption) : HomeUiAction
     data object GenerateProject : HomeUiAction
     data class DeleteProject(val projectId: String) : HomeUiAction
     data object ClearError : HomeUiAction

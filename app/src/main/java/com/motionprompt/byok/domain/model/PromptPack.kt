@@ -1,7 +1,10 @@
 package com.motionprompt.byok.domain.model
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DesignBible(
     val summary: String,
@@ -10,7 +13,8 @@ data class DesignBible(
     val easingRules: String,
     val captionSafeZoneRule: String,
     val typographyAndStyleNotes: String,
-    val museAiPrompt: String,
+    @JsonNames("museAiPrompt")
+    val animationPrompt: String,
 )
 
 @Serializable
@@ -23,6 +27,7 @@ data class StoryboardScene(
     val visualBeat: String,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ScenePrompt(
     val sceneNumber: Int,
@@ -33,7 +38,8 @@ data class ScenePrompt(
     val motionBeats: List<String>,
     val negativeConstraints: List<String>,
     val captionSync: String,
-    val fullMuseAiPrompt: String,
+    @JsonNames("fullMuseAiPrompt")
+    val fullAnimationPrompt: String,
 )
 
 @Serializable

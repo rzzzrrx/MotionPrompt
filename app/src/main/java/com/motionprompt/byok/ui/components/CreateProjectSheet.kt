@@ -39,6 +39,7 @@ import com.motionprompt.byok.domain.model.AspectRatioOption
 import com.motionprompt.byok.domain.model.DurationOption
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.LanguageOption
+import com.motionprompt.byok.domain.model.TargetAiOption
 import com.motionprompt.byok.domain.model.VisualStyleOption
 import com.motionprompt.byok.presentation.home.CreateProjectFormState
 import com.motionprompt.byok.presentation.home.HomeUiAction
@@ -80,7 +81,7 @@ fun CreateProjectSheet(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
-                    text = "Strict JSON storyboard + Muse AI / Remotion prompts via ${selectedModel.apiId}",
+                    text = "Strict JSON storyboard + universal animation prompts via ${selectedModel.apiId}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
@@ -193,6 +194,22 @@ fun CreateProjectSheet(
                         FilterChip(
                             selected = form.language == option,
                             onClick = { onAction(HomeUiAction.LanguageSelected(option)) },
+                            enabled = !form.isGenerating,
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
+            }
+
+            OptionSection(title = "Target AI (Optional)") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TargetAiOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = form.targetAi == option,
+                            onClick = { onAction(HomeUiAction.TargetAiSelected(option)) },
                             enabled = !form.isGenerating,
                             label = { Text(option.label) },
                         )

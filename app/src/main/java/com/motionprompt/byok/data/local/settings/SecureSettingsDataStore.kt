@@ -24,7 +24,10 @@ class SecureSettingsDataStore(
 
     fun observeSettings(): Flow<UserApiSettings> = dataStore.data.map { prefs ->
         val encryptedKey = prefs[KEY_ENCRYPTED_API_KEY]
-        val decryptedKey = encryptedKey?.let { cipher.decrypt(it) }?.takeIf { it.isNotBlank() }
+        val decryptedKey = encryptedKey
+            ?.let { cipher.decrypt(it) }
+            ?.filterNot { it.isWhitespace() }
+            ?.takeIf { it.isNotEmpty() }
         val model = GeminiModel.fromApiId(prefs[KEY_SELECTED_MODEL])
         UserApiSettings(
             hasApiKey = decryptedKey != null,
@@ -35,7 +38,9 @@ class SecureSettingsDataStore(
 
     suspend fun getApiKey(): String? {
         val encrypted = dataStore.data.first()[KEY_ENCRYPTED_API_KEY] ?: return null
-        return cipher.decrypt(encrypted)?.takeIf { it.isNotBlank() }
+        return cipher.decrypt(encrypted)
+            ?.filterNot { it.isWhitespace() }
+            ?.takeIf { it.isNotEmpty() }
     }
 
     suspend fun getSelectedModel(): GeminiModel {
@@ -44,12 +49,12 @@ class SecureSettingsDataStore(
     }
 
     suspend fun saveApiKey(rawKey: String) {
-        val trimmed = rawKey.trim()
-        if (trimmed.isEmpty()) {
+        val cleanKey = rawKey.filterNot { it.isWhitespace() }
+        if (cleanKey.isEmpty()) {
             clearApiKey()
             return
         }
-        val encrypted = cipher.encrypt(trimmed)
+        val encrypted = cipher.encrypt(cleanKey)
         dataStore.edit { prefs ->
             prefs[KEY_ENCRYPTED_API_KEY] = encrypted
         }

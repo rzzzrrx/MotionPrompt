@@ -16,8 +16,5 @@ interface SettingsRepository {
     suspend fun saveApiKey(rawKey: String)
     suspend fun clearApiKey()
     suspend fun selectModel(model: GeminiModel)
-    suspend fun testApiKey(
-        candidateKey: String,
-        model: GeminiModel = GeminiModel.REFINEMENT,
-    ): Result<String>
+    suspend fun testApiKey(candidateKey: String): Result<String>
 }

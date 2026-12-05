@@ -83,7 +83,7 @@ fun PromptsTab(
             DesignBibleCard(
                 designBible = pack.designBible,
                 isDone = project.completedStepIds.contains(PromptStepIds.DESIGN_BIBLE),
-                onCopy = { onCopyPrompt("Design Bible prompt", pack.designBible.museAiPrompt) },
+                onCopy = { onCopyPrompt("Design Bible prompt", pack.designBible.animationPrompt) },
                 onToggleDone = { onToggleDone(PromptStepIds.DESIGN_BIBLE) },
                 onRefine = {
                     onRefineClick(RefineTarget.DesignBibleTarget, "Phase A · Design Bible")
@@ -100,7 +100,7 @@ fun PromptsTab(
                 scene = scene,
                 isDone = project.completedStepIds.contains(stepId),
                 onCopy = {
-                    onCopyPrompt("Scene ${scene.sceneNumber} prompt", scene.fullMuseAiPrompt)
+                    onCopyPrompt("Scene ${scene.sceneNumber} prompt", scene.fullAnimationPrompt)
                 },
                 onToggleDone = { onToggleDone(stepId) },
                 onRefine = {
@@ -163,11 +163,11 @@ private fun DesignBibleCard(
         }
 
         DetailBlock(label = "Background Rules", value = designBible.backgroundRules)
-        DetailBlock(label = "Easing Curves", value = designBible.easingRules)
+        DetailBlock(label = "Motion & Easing", value = designBible.easingRules)
         DetailBlock(label = "Bottom 22% Caption Safe Zone", value = designBible.captionSafeZoneRule)
         DetailBlock(label = "Typography & Style", value = designBible.typographyAndStyleNotes)
 
-        CopyablePromptBox(promptText = designBible.museAiPrompt)
+        CopyablePromptBox(promptText = designBible.animationPrompt)
 
         PromptActionRow(
             onCopy = onCopy,
@@ -231,7 +231,7 @@ private fun ScenePromptCard(
 
         DetailBlock(label = "Caption Sync", value = scene.captionSync)
 
-        CopyablePromptBox(promptText = scene.fullMuseAiPrompt)
+        CopyablePromptBox(promptText = scene.fullAnimationPrompt)
 
         PromptActionRow(
             onCopy = onCopy,
@@ -416,7 +416,7 @@ private fun CopyablePromptBox(promptText: String) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "MUSE AI / REMOTION PROMPT",
+                text = "ANIMATION PROMPT",
                 style = MaterialTheme.typography.labelSmall,
                 color = AccentViolet,
             )

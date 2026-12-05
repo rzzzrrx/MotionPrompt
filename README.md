@@ -1,12 +1,13 @@
 # MotionPrompt BYOK
 
+[![Google Gemini API](https://img.shields.io/badge/Powered%20by-Google%20Gemini%20API-4285F4?style=flat-square&logo=googlegemini&logoColor=white)](https://aistudio.google.com/apikey)
 [![Latest Release](https://img.shields.io/github/v/release/rzzzrrx/MotionPrompt?style=flat-square&color=7C3AED)](https://github.com/rzzzrrx/MotionPrompt/releases/latest)
 [![Build Debug APK](https://img.shields.io/github/actions/workflow/status/rzzzrrx/MotionPrompt/build-apk.yml?style=flat-square&label=build)](https://github.com/rzzzrrx/MotionPrompt/actions/workflows/build-apk.yml)
 [![Android API 26+](https://img.shields.io/badge/Android-API%2026%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-06B6D4?style=flat-square)](LICENSE)
 
-A clean, dark-mode native Android app (**Kotlin · Jetpack Compose · Material 3 · minSdk 26**) that turns any video idea into structured, universal **AI animation prompt chains** usable with any AI video, motion, or animation tool—completely on-device with **Bring Your Own Key (BYOK)** Gemini API access.
+**MotionPrompt BYOK** is a native dark-mode Android app (**Kotlin · Jetpack Compose · Material 3**) built specifically for the **Google Gemini API**. Bring your own free or paid Gemini API key from Google AI Studio to turn any video idea into a structured, copy-ready **AI animation prompt chain** (Design Bible, Storyboard, Voiceover Script, Scene Prompts, and Final Assembly) powered by **Gemini 4** and **Gemini 3.5**—with zero backend servers or subscriptions.
 
 ## Download
 

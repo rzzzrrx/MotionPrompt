@@ -222,7 +222,13 @@ fun CreateProjectSheet(
                             text = form.errorMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = ErrorRose,
+                            modifier = Modifier.weight(1f),
                         )
+                        if (selectedModel.requiresPaidTier) {
+                            TextButton(onClick = onOpenKeySettings) {
+                                Text("Settings", color = ErrorRose)
+                            }
+                        }
                     }
                 }
             }

@@ -13,6 +13,10 @@ sealed class DomainError(override val message: String) : Exception(message) {
         override val message: String = "Gemini API rate limit hit (HTTP 429). Wait a moment or switch to gemini-3.5-flash-lite."
     ) : DomainError(message)
 
+    data class PaidTierRequired(
+        override val message: String = "gemini-4-neon requires a Paid Tier Gemini API key with billing enabled. Switch to gemini-4-hydrogen or gemini-3.5-flash-lite in API Key Settings if you're on the free tier."
+    ) : DomainError(message)
+
     data class NetworkError(
         override val message: String = "Network error. Check your internet connection and try again."
     ) : DomainError(message)

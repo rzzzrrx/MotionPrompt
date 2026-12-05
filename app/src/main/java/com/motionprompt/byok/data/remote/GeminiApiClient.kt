@@ -26,7 +26,10 @@ class GeminiApiClient(
     private val json: Json,
 ) {
 
-    suspend fun testApiKey(apiKey: String): String = withContext(Dispatchers.IO) {
+    suspend fun testApiKey(
+        apiKey: String,
+        model: GeminiModel = GeminiModel.REFINEMENT,
+    ): String = withContext(Dispatchers.IO) {
         val payload = GeminiGenerateRequest(
             contents = listOf(
                 GeminiContent(
@@ -41,10 +44,10 @@ class GeminiApiClient(
         )
         executeGenerateContent(
             apiKey = apiKey,
-            model = GeminiModel.REFINEMENT,
+            model = model,
             payload = payload,
         )
-        "Connected via ${GeminiModel.REFINEMENT.apiId}"
+        "Connected via ${model.apiId}"
     }
 
     suspend fun generatePromptPack(
@@ -225,15 +228,38 @@ class GeminiApiClient(
         val lower = (serverMessage ?: rawBody).lowercase()
 
         return when {
+            code == 401 ||
+                lower.contains("api key not valid") ||
+                lower.contains("api_key_invalid") -> {
+                DomainError.InvalidApiKey(
+                    "Your Gemini API key was rejected (HTTP $code). Verify the key in Google AI Studio and try again."
+                )
+            }
+            model.requiresPaidTier && (
+                code == 429 ||
+                    code == 403 ||
+                    code == 404 ||
+                    lower.contains("resource_exhausted") ||
+                    lower.contains("quota") ||
+                    lower.contains("billing") ||
+                    lower.contains("paid") ||
+                    lower.contains("free_tier") ||
+                    lower.contains("free tier") ||
+                    lower.contains("limit: 0") ||
+                    lower.contains("permission_denied") ||
+                    lower.contains("failed_precondition")
+                ) -> {
+                DomainError.PaidTierRequired(
+                    "${model.apiId} requires a Paid Tier Gemini API key with billing enabled (HTTP $code). " +
+                        "If you're using a free-tier key, switch to ${GeminiModel.DEFAULT.apiId} or ${GeminiModel.REFINEMENT.apiId} in API Key Settings."
+                )
+            }
             code == 429 || lower.contains("resource_exhausted") || lower.contains("quota") -> {
                 DomainError.RateLimited(
                     "Rate limit reached (HTTP 429). Wait a few seconds or switch to gemini-3.5-flash-lite in API Key Settings."
                 )
             }
-            code == 401 || code == 403 ||
-                lower.contains("api key not valid") ||
-                lower.contains("api_key_invalid") ||
-                lower.contains("permission_denied") -> {
+            code == 403 || lower.contains("permission_denied") -> {
                 DomainError.InvalidApiKey(
                     "Your Gemini API key was rejected (HTTP $code). Verify the key in Google AI Studio and try again."
                 )

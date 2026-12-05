@@ -35,13 +35,16 @@ class SettingsRepositoryImpl @Inject constructor(
         secureSettingsDataStore.selectModel(model)
     }
 
-    override suspend fun testApiKey(candidateKey: String): Result<String> {
+    override suspend fun testApiKey(
+        candidateKey: String,
+        model: GeminiModel,
+    ): Result<String> {
         val trimmed = candidateKey.trim()
         if (trimmed.isEmpty()) {
             return Result.failure(DomainError.MissingApiKey)
         }
         return runCatching {
-            geminiApiClient.testApiKey(trimmed)
+            geminiApiClient.testApiKey(trimmed, model)
         }
     }
 }

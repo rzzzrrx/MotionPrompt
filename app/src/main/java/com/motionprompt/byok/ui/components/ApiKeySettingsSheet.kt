@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,6 +62,8 @@ import com.motionprompt.byok.ui.theme.SuccessEmeraldContainer
 import com.motionprompt.byok.ui.theme.SurfaceCard
 import com.motionprompt.byok.ui.theme.SurfaceLow
 import com.motionprompt.byok.ui.theme.TextSecondary
+import com.motionprompt.byok.ui.theme.WarningAmber
+import com.motionprompt.byok.ui.theme.WarningAmberContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -285,6 +288,33 @@ private fun ApiKeySettingsSheetContent(
                                 color = TextSecondary,
                             )
                         }
+                    }
+                }
+            }
+
+            if (uiState.selectedModel.requiresPaidTier) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = WarningAmberContainer,
+                    border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = WarningAmber,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Paid Tier Only: ${uiState.selectedModel.apiId} requires a billing-enabled Gemini API key. Free-tier keys will fail — tap Test Key to check, or switch to ${GeminiModel.DEFAULT.apiId} (default).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarningAmber,
+                        )
                     }
                 }
             }

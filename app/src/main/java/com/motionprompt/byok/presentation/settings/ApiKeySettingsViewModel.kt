@@ -98,7 +98,8 @@ class ApiKeySettingsViewModel @Inject constructor(
             }
 
             draftState.update { it.copy(testStatus = KeyTestStatus.Testing) }
-            val result = settingsRepository.testApiKey(candidateKey)
+            val selectedModel = settingsRepository.getSelectedModel()
+            val result = settingsRepository.testApiKey(candidateKey, selectedModel)
             result.fold(
                 onSuccess = { message ->
                     if (typedKey.isNotEmpty()) {
@@ -139,6 +140,7 @@ class ApiKeySettingsViewModel @Inject constructor(
     private fun selectModel(model: GeminiModel) {
         viewModelScope.launch {
             settingsRepository.selectModel(model)
+            draftState.update { it.copy(testStatus = KeyTestStatus.Idle) }
         }
     }
 }

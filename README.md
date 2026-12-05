@@ -4,7 +4,7 @@ A clean, dark-mode native Android app (**Kotlin · Jetpack Compose · Material 3
 
 ## Download
 
-Download the latest **`MotionPrompt.apk`** from the [**GitHub Releases**](../../releases/latest) page and install it on any Android 8.0+ (API 26+) device.
+Download the latest **`MotionPrompt.apk`** from the [**GitHub Releases**](https://github.com/rzzzrrx/MotionPrompt/releases/latest) page and install it on any Android 8.0+ (API 26+) device.
 
 > **Try it immediately without an API key:** The app ships with a pre-loaded sample project (**"Petit Planet - 45s Cozy Space Explainer"**) so you can explore the Design Bible, Storyboard, Scene Prompts, one-tap Copy, Done checkboxes, and Markdown Share right away.
 
@@ -16,8 +16,9 @@ MotionPrompt BYOK contains **zero hardcoded API keys** and requires **no Firebas
 2. Open **MotionPrompt BYOK** and tap the **`Add Key`** pill in the top bar.
 3. Paste your API key into the masked input field and tap **`Test Key`** (automatically verifies and saves on success) or **`Save Key`**.
 4. Pick your preferred generation model:
-   - **`gemini-4-hydrogen`** *(Default · Best Quality)* for full prompt-chain generation.
+   - **`gemini-4-hydrogen`** *(Default · Free & Paid Tier)* for full prompt-chain generation.
    - **`gemini-3.5-flash-lite`** *(Fast & Cheap)* for lower-cost generation and instant one-card **Refine** edits.
+   - **`gemini-4-neon`** *(Gemini 4 Neon — Paid Tier Only)* for maximum reasoning quality with a billing-enabled Gemini API key.
 5. You can remove your key from the device at any time via **`Clear Key`**.
 
 ## Features

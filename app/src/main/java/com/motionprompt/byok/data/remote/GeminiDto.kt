@@ -1,0 +1,64 @@
+package com.motionprompt.byok.data.remote
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+@Serializable
+data class GeminiGenerateRequest(
+    val systemInstruction: GeminiContent? = null,
+    val contents: List<GeminiContent>,
+    val generationConfig: GeminiGenerationConfig,
+)
+
+@Serializable
+data class GeminiContent(
+    val role: String? = null,
+    val parts: List<GeminiPart>,
+)
+
+@Serializable
+data class GeminiPart(
+    val text: String,
+)
+
+@Serializable
+data class GeminiGenerationConfig(
+    val temperature: Double? = null,
+    val maxOutputTokens: Int? = null,
+    val responseMimeType: String? = null,
+    val responseSchema: JsonObject? = null,
+)
+
+@Serializable
+data class GeminiGenerateResponse(
+    val candidates: List<GeminiCandidate> = emptyList(),
+    val error: GeminiErrorBody? = null,
+)
+
+@Serializable
+data class GeminiCandidate(
+    val content: GeminiCandidateContent? = null,
+    val finishReason: String? = null,
+)
+
+@Serializable
+data class GeminiCandidateContent(
+    val parts: List<GeminiResponsePart> = emptyList(),
+)
+
+@Serializable
+data class GeminiResponsePart(
+    val text: String? = null,
+)
+
+@Serializable
+data class GeminiErrorEnvelope(
+    val error: GeminiErrorBody? = null,
+)
+
+@Serializable
+data class GeminiErrorBody(
+    val code: Int? = null,
+    val message: String? = null,
+    val status: String? = null,
+)

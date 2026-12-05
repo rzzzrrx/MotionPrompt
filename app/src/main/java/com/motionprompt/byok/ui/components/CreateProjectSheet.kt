@@ -1,0 +1,273 @@
+package com.motionprompt.byok.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.motionprompt.byok.domain.model.AspectRatioOption
+import com.motionprompt.byok.domain.model.DurationOption
+import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.LanguageOption
+import com.motionprompt.byok.domain.model.VisualStyleOption
+import com.motionprompt.byok.presentation.home.CreateProjectFormState
+import com.motionprompt.byok.presentation.home.HomeUiAction
+import com.motionprompt.byok.ui.theme.ErrorRose
+import com.motionprompt.byok.ui.theme.ErrorRoseContainer
+import com.motionprompt.byok.ui.theme.SurfaceLow
+import com.motionprompt.byok.ui.theme.TextSecondary
+import com.motionprompt.byok.ui.theme.WarningAmber
+import com.motionprompt.byok.ui.theme.WarningAmberContainer
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun CreateProjectSheet(
+    form: CreateProjectFormState,
+    hasApiKey: Boolean,
+    selectedModel: GeminiModel,
+    onAction: (HomeUiAction) -> Unit,
+    onOpenKeySettings: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = { onAction(HomeUiAction.DismissCreateSheet) },
+        sheetState = sheetState,
+        containerColor = SurfaceLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "New Prompt Chain",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = "Strict JSON storyboard + Muse AI / Remotion prompts via ${selectedModel.apiId}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+
+            if (!hasApiKey) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = WarningAmberContainer,
+                    border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Key,
+                                contentDescription = null,
+                                tint = WarningAmber,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Add your Gemini API key to generate new chains.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarningAmber,
+                            )
+                        }
+                        TextButton(onClick = onOpenKeySettings) {
+                            Text("Add Key", color = WarningAmber)
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = form.topic,
+                onValueChange = { onAction(HomeUiAction.TopicChanged(it)) },
+                enabled = !form.isGenerating,
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 4,
+                label = { Text("Video Topic or Idea") },
+                placeholder = { Text("e.g. How black holes warp time in 45 seconds") },
+            )
+
+            OptionSection(title = "Duration") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DurationOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = form.duration == option,
+                            onClick = { onAction(HomeUiAction.DurationSelected(option)) },
+                            enabled = !form.isGenerating,
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
+            }
+
+            OptionSection(title = "Aspect Ratio") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AspectRatioOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = form.aspectRatio == option,
+                            onClick = { onAction(HomeUiAction.AspectRatioSelected(option)) },
+                            enabled = !form.isGenerating,
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
+            }
+
+            OptionSection(title = "Visual Style") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    VisualStyleOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = form.visualStyle == option,
+                            onClick = { onAction(HomeUiAction.VisualStyleSelected(option)) },
+                            enabled = !form.isGenerating,
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
+                if (form.visualStyle == VisualStyleOption.CUSTOM) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = form.customStyleDescription,
+                        onValueChange = { onAction(HomeUiAction.CustomStyleChanged(it)) },
+                        enabled = !form.isGenerating,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Custom Visual Style") },
+                        placeholder = { Text("e.g. Neo-brutalist cyber synthwave with neon lime") },
+                    )
+                }
+            }
+
+            OptionSection(title = "Language") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LanguageOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = form.language == option,
+                            onClick = { onAction(HomeUiAction.LanguageSelected(option)) },
+                            enabled = !form.isGenerating,
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
+            }
+
+            if (form.errorMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ErrorRoseContainer,
+                    border = BorderStroke(1.dp, ErrorRose.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = ErrorRose,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = form.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ErrorRose,
+                        )
+                    }
+                }
+            }
+
+            Button(
+                onClick = { onAction(HomeUiAction.GenerateProject) },
+                enabled = form.canSubmit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                if (form.isGenerating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.size(10.dp))
+                    Text("Generating Prompt Chain...")
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Generate Prompt Chain")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionSection(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = TextSecondary,
+        )
+        content()
+    }
+}

@@ -1,0 +1,93 @@
+package com.motionprompt.byok.domain.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class DesignBible(
+    val summary: String,
+    val colorPaletteHex: List<String>,
+    val backgroundRules: String,
+    val easingRules: String,
+    val captionSafeZoneRule: String,
+    val typographyAndStyleNotes: String,
+    val museAiPrompt: String,
+)
+
+@Serializable
+data class StoryboardScene(
+    val sceneNumber: Int,
+    val startTime: String,
+    val endTime: String,
+    val title: String,
+    val voiceoverLine: String,
+    val visualBeat: String,
+)
+
+@Serializable
+data class ScenePrompt(
+    val sceneNumber: Int,
+    val title: String,
+    val timeRange: String,
+    val transitionIn: String,
+    val placement: String,
+    val motionBeats: List<String>,
+    val negativeConstraints: List<String>,
+    val captionSync: String,
+    val fullMuseAiPrompt: String,
+)
+
+@Serializable
+data class FinalAssemblyPrompt(
+    val title: String,
+    val stitchingNotes: String,
+    val audioAndCaptionSyncNotes: String,
+    val fullAssemblyPrompt: String,
+)
+
+@Serializable
+data class PromptPack(
+    val projectTitle: String,
+    val designBible: DesignBible,
+    val storyboard: List<StoryboardScene>,
+    val scenePrompts: List<ScenePrompt>,
+    val finalAssembly: FinalAssemblyPrompt,
+)
+
+data class Project(
+    val id: String,
+    val title: String,
+    val topic: String,
+    val durationSeconds: Int,
+    val aspectRatio: String,
+    val visualStyle: String,
+    val language: String,
+    val modelUsed: String,
+    val createdAtMillis: Long,
+    val isSample: Boolean,
+    val promptPack: PromptPack,
+    val completedStepIds: Set<String>,
+) {
+    val totalStepCount: Int
+        get() = 1 + promptPack.scenePrompts.size + 1
+
+    val completedCount: Int
+        get() = completedStepIds.size.coerceAtMost(totalStepCount)
+
+    val fullVoiceoverScript: String
+        get() = promptPack.storyboard.joinToString("\n\n") { scene ->
+            "[${scene.startTime} - ${scene.endTime}] Scene ${scene.sceneNumber}: ${scene.title}\n${scene.voiceoverLine}"
+        }
+}
+
+object PromptStepIds {
+    const val DESIGN_BIBLE = "design_bible"
+    const val FINAL_ASSEMBLY = "final_assembly"
+
+    fun scene(sceneNumber: Int): String = "scene_$sceneNumber"
+}
+
+sealed interface RefineTarget {
+    data object DesignBibleTarget : RefineTarget
+    data class SceneTarget(val sceneNumber: Int) : RefineTarget
+    data object FinalAssemblyTarget : RefineTarget
+}

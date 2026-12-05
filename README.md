@@ -1,0 +1,47 @@
+# MotionPrompt BYOK
+
+A clean, dark-mode native Android app (**Kotlin · Jetpack Compose · Material 3 · minSdk 26**) that turns any video idea into structured **Remotion / Muse AI** animation prompt chains—completely on-device with **Bring Your Own Key (BYOK)** Gemini API access.
+
+## Download
+
+Download the latest **`MotionPrompt.apk`** from the [**GitHub Releases**](../../releases/latest) page and install it on any Android 8.0+ (API 26+) device.
+
+> **Try it immediately without an API key:** The app ships with a pre-loaded sample project (**"Petit Planet - 45s Cozy Space Explainer"**) so you can explore the Design Bible, Storyboard, Scene Prompts, one-tap Copy, Done checkboxes, and Markdown Share right away.
+
+## BYOK Gemini API Key Setup
+
+MotionPrompt BYOK contains **zero hardcoded API keys** and requires **no Firebase or backend server**. Your key is encrypted locally on your device using **Google Tink (`AES256_GCM` + Android Keystore)** and stored in **Jetpack DataStore**, and is sent only directly to the Gemini Developer REST API (`x-goog-api-key` header).
+
+1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Open **MotionPrompt BYOK** and tap the **`Add Key`** pill in the top bar.
+3. Paste your API key into the masked input field and tap **`Test Key`** (automatically verifies and saves on success) or **`Save Key`**.
+4. Pick your preferred generation model:
+   - **`gemini-4-hydrogen`** *(Default · Best Quality)* for full prompt-chain generation.
+   - **`gemini-3.5-flash-lite`** *(Fast & Cheap)* for lower-cost generation and instant one-card **Refine** edits.
+5. You can remove your key from the device at any time via **`Clear Key`**.
+
+## Features
+
+- **Strict JSON Prompt Chain Generation (`responseSchema`)**:
+  - **Phase A · Design Bible**: Hex color palette swatches, persistent background rules, easing curves, and a strict **bottom 22% caption safe zone**.
+  - **Storyboard & Script**: 6–8s scene timeline with timestamps, voiceover lines, visual beats, and a one-tap **Copy Script** button.
+  - **Scene Prompts (1..N)**: Copy-ready Muse AI / Remotion prompts with transition-in, canvas placement, second-by-second motion beats, negative constraints, and caption sync.
+  - **Final Assembly Prompt**: Master sequence stitching, persistent background layering, audio ducking, and caption sync.
+- **One-Tap Workflow**: Copy button, persistent **Done** checkboxes (Room database), and per-card **Refine** powered by `gemini-3.5-flash-lite`.
+- **Flexible Brief Builder**: Topic, Duration (`30s` / `45s` / `60s`), Aspect Ratio (`9:16` / `16:9`), Visual Style (`Space Explainer`, `Cozy Game Promo`, `Minimal Tech`, or `Custom`), and Language (`English` / `Indonesian`).
+- **Markdown Export**: Share the complete prompt pack via the Android Share Sheet.
+
+## Building & Publishing Releases (GitHub Actions)
+
+Every push to `main` automatically builds `app/build/outputs/apk/debug/app-debug.apk` via [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) and uploads it as a 7-day workflow artifact.
+
+To publish a versioned GitHub Release with **`MotionPrompt.apk`** attached:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+## License
+
+Licensed under the [MIT License](LICENSE).

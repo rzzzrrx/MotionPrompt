@@ -6,8 +6,10 @@ import com.motionprompt.byok.domain.model.DurationOption
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.LanguageOption
 import com.motionprompt.byok.domain.model.Project
+import com.motionprompt.byok.domain.model.ProjectUsageSummary
 import com.motionprompt.byok.domain.model.TargetAiOption
 import com.motionprompt.byok.domain.model.VisualStyleOption
+import com.motionprompt.byok.presentation.common.RateLimitBannerState
 
 @Immutable
 data class CreateProjectFormState(
@@ -20,7 +22,11 @@ data class CreateProjectFormState(
     val language: LanguageOption = LanguageOption.ENGLISH,
     val targetAi: TargetAiOption = TargetAiOption.UNIVERSAL,
     val isGenerating: Boolean = false,
+    val generatingStatusText: String? = null,
     val errorMessage: String? = null,
+    val isTimeoutError: Boolean = false,
+    val rateLimitError: RateLimitBannerState? = null,
+    val serverBusyError: String? = null,
 ) {
     val canSubmit: Boolean
         get() = topic.isNotBlank() &&
@@ -31,6 +37,8 @@ data class CreateProjectFormState(
 @Immutable
 data class HomeUiState(
     val projects: List<Project> = emptyList(),
+    val projectUsageById: Map<String, ProjectUsageSummary> = emptyMap(),
+    val dailyAlertMessage: String? = null,
     val isLoading: Boolean = true,
     val hasApiKey: Boolean = false,
     val selectedModel: GeminiModel = GeminiModel.DEFAULT,
@@ -49,6 +57,7 @@ sealed interface HomeUiAction {
     data class LanguageSelected(val option: LanguageOption) : HomeUiAction
     data class TargetAiSelected(val option: TargetAiOption) : HomeUiAction
     data object GenerateProject : HomeUiAction
+    data object RetryWithFlashLite : HomeUiAction
     data class DeleteProject(val projectId: String) : HomeUiAction
     data object ClearError : HomeUiAction
 }

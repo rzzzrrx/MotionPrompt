@@ -2,6 +2,8 @@ package com.motionprompt.byok.presentation.settings
 
 import androidx.compose.runtime.Immutable
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.ThinkingDepth
+import com.motionprompt.byok.presentation.common.RateLimitBannerState
 
 @Immutable
 sealed interface KeyTestStatus {
@@ -9,6 +11,7 @@ sealed interface KeyTestStatus {
     data object Testing : KeyTestStatus
     data class Success(val message: String) : KeyTestStatus
     data class Error(val message: String) : KeyTestStatus
+    data class RateLimited(val banner: RateLimitBannerState) : KeyTestStatus
 }
 
 @Immutable
@@ -16,6 +19,7 @@ data class ApiKeySettingsUiState(
     val hasApiKey: Boolean = false,
     val maskedKeyPreview: String = "",
     val selectedModel: GeminiModel = GeminiModel.DEFAULT,
+    val thinkingDepth: ThinkingDepth = ThinkingDepth.DEFAULT,
     val keyInput: String = "",
     val isKeyVisible: Boolean = false,
     val testStatus: KeyTestStatus = KeyTestStatus.Idle,
@@ -29,5 +33,6 @@ sealed interface ApiKeySettingsUiAction {
     data object TestKey : ApiKeySettingsUiAction
     data object ClearKey : ApiKeySettingsUiAction
     data class SelectModel(val model: GeminiModel) : ApiKeySettingsUiAction
+    data class SelectThinkingDepth(val depth: ThinkingDepth) : ApiKeySettingsUiAction
     data object ResetTransientStatus : ApiKeySettingsUiAction
 }

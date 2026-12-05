@@ -27,10 +27,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,13 +47,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.motionprompt.byok.domain.model.DesignBible
+import com.motionprompt.byok.domain.model.FinalAssemblyMode
 import com.motionprompt.byok.domain.model.FinalAssemblyPrompt
 import com.motionprompt.byok.domain.model.Project
+import com.motionprompt.byok.domain.model.ProjectUsageSummary
 import com.motionprompt.byok.domain.model.PromptStepIds
 import com.motionprompt.byok.domain.model.RefineTarget
 import com.motionprompt.byok.domain.model.ScenePrompt
+import com.motionprompt.byok.ui.components.ProjectUsageFooterPill
 import com.motionprompt.byok.ui.theme.AccentCyan
 import com.motionprompt.byok.ui.theme.AccentCyanContainer
 import com.motionprompt.byok.ui.theme.AccentViolet
@@ -61,12 +69,17 @@ import com.motionprompt.byok.ui.theme.SuccessEmerald
 import com.motionprompt.byok.ui.theme.SurfaceCard
 import com.motionprompt.byok.ui.theme.SurfaceElevated
 import com.motionprompt.byok.ui.theme.TextMuted
+import com.motionprompt.byok.ui.theme.TextPrimary
 import com.motionprompt.byok.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 
 @Composable
 fun PromptsTab(
     project: Project,
+    projectUsage: ProjectUsageSummary? = null,
+    selectedAssemblyMode: FinalAssemblyMode = FinalAssemblyMode.NO_AUDIO_MIX,
+    onSelectAssemblyMode: (FinalAssemblyMode) -> Unit = {},
+    onUsageClick: (() -> Unit)? = null,
     onCopyPrompt: (label: String, text: String) -> Unit,
     onToggleDone: (stepId: String) -> Unit,
     onRefineClick: (target: RefineTarget, cardTitle: String) -> Unit,
@@ -115,15 +128,40 @@ fun PromptsTab(
         item(key = PromptStepIds.FINAL_ASSEMBLY) {
             FinalAssemblyCard(
                 assembly = pack.finalAssembly,
+                selectedMode = selectedAssemblyMode,
+                onSelectMode = onSelectAssemblyMode,
                 isDone = project.completedStepIds.contains(PromptStepIds.FINAL_ASSEMBLY),
                 onCopy = {
-                    onCopyPrompt("Final Assembly prompt", pack.finalAssembly.fullAssemblyPrompt)
+                    val activePrompt = pack.finalAssembly.promptFor(selectedAssemblyMode)
+                    onCopyPrompt(
+                        "Final Assembly (${selectedAssemblyMode.label}) prompt",
+                        activePrompt,
+                    )
                 },
                 onToggleDone = { onToggleDone(PromptStepIds.FINAL_ASSEMBLY) },
                 onRefine = {
-                    onRefineClick(RefineTarget.FinalAssemblyTarget, "Final Assembly Prompt")
+                    onRefineClick(
+                        RefineTarget.FinalAssemblyTarget(selectedAssemblyMode),
+                        "Final Assembly · ${selectedAssemblyMode.label}",
+                    )
                 },
             )
+        }
+
+        if (!project.isSample && projectUsage != null && projectUsage.totalTokens > 0L) {
+            item(key = "project_usage_footer") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ProjectUsageFooterPill(
+                        usage = projectUsage,
+                        onClick = onUsageClick,
+                    )
+                }
+            }
         }
     }
 }
@@ -240,14 +278,23 @@ private fun ScenePromptCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinalAssemblyCard(
     assembly: FinalAssemblyPrompt,
+    selectedMode: FinalAssemblyMode,
+    onSelectMode: (FinalAssemblyMode) -> Unit,
     isDone: Boolean,
     onCopy: () -> Unit,
     onToggleDone: () -> Unit,
     onRefine: () -> Unit,
 ) {
+    val activePrompt = assembly.promptFor(selectedMode)
+    val promptHeaderLabel = when (selectedMode) {
+        FinalAssemblyMode.NO_AUDIO_MIX -> "FINAL ASSEMBLY · NO AUDIO MIX"
+        FinalAssemblyMode.WITH_AUDIO_MIX -> "FINAL ASSEMBLY · WITH AUDIO MIX"
+    }
+
     PromptCardContainer(
         badgeText = "FINAL ASSEMBLY · MASTER STITCH",
         badgeColor = SuccessEmerald,
@@ -255,15 +302,61 @@ private fun FinalAssemblyCard(
         title = assembly.title,
         isDone = isDone,
         onToggleDone = onToggleDone,
+        headerExtra = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val modes = FinalAssemblyMode.entries
+                    modes.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = selectedMode == mode,
+                            onClick = { onSelectMode(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = modes.size,
+                            ),
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = AccentVioletContainer,
+                                activeContentColor = TextPrimary,
+                                activeBorderColor = AccentViolet,
+                                inactiveContainerColor = SurfaceElevated,
+                                inactiveContentColor = TextSecondary,
+                                inactiveBorderColor = BorderSubtle,
+                            ),
+                            label = {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
+                Text(
+                    text = selectedMode.helperHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+        },
     ) {
         DetailBlock(label = "Sequence Stitching", value = assembly.stitchingNotes)
-        DetailBlock(label = "Audio & Caption Sync", value = assembly.audioAndCaptionSyncNotes)
+        if (selectedMode == FinalAssemblyMode.WITH_AUDIO_MIX) {
+            DetailBlock(label = "Audio & Caption Sync", value = assembly.audioAndCaptionSyncNotes)
+        }
 
-        CopyablePromptBox(promptText = assembly.fullAssemblyPrompt)
+        CopyablePromptBox(
+            promptText = activePrompt,
+            headerLabel = promptHeaderLabel,
+        )
 
         PromptActionRow(
             onCopy = onCopy,
             onRefine = onRefine,
+            resetKey = selectedMode,
         )
     }
 }
@@ -276,6 +369,7 @@ private fun PromptCardContainer(
     title: String,
     isDone: Boolean,
     onToggleDone: () -> Unit,
+    headerExtra: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val borderColor = if (isDone) SuccessEmerald.copy(alpha = 0.55f) else BorderSubtle
@@ -333,6 +427,10 @@ private fun PromptCardContainer(
                         ),
                     )
                 }
+            }
+
+            if (headerExtra != null) {
+                headerExtra()
             }
 
             HorizontalDivider(color = BorderSubtle.copy(alpha = 0.7f))
@@ -404,7 +502,10 @@ private fun DetailBlock(
 }
 
 @Composable
-private fun CopyablePromptBox(promptText: String) {
+private fun CopyablePromptBox(
+    promptText: String,
+    headerLabel: String = "ANIMATION PROMPT",
+) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = ObsidianBackground,
@@ -416,7 +517,7 @@ private fun CopyablePromptBox(promptText: String) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "ANIMATION PROMPT",
+                text = headerLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = AccentViolet,
             )
@@ -432,8 +533,9 @@ private fun CopyablePromptBox(promptText: String) {
 private fun PromptActionRow(
     onCopy: () -> Unit,
     onRefine: () -> Unit,
+    resetKey: Any? = null,
 ) {
-    var copiedRecently by remember { mutableStateOf(false) }
+    var copiedRecently by remember(resetKey) { mutableStateOf(false) }
 
     LaunchedEffect(copiedRecently) {
         if (copiedRecently) {

@@ -1,5 +1,6 @@
 package com.motionprompt.byok.domain.formatter
 
+import com.motionprompt.byok.domain.model.FinalAssemblyMode
 import com.motionprompt.byok.domain.model.Project
 import javax.inject.Inject
 
@@ -66,14 +67,20 @@ class MarkdownExporter @Inject constructor() {
         }
         appendLine("---")
         appendLine()
-        appendLine("## Final Assembly Prompt")
+        appendLine("## Final Assembly Prompts")
         appendLine()
-        appendLine("### ${pack.finalAssembly.title}")
+        appendLine("**${pack.finalAssembly.title}**")
         appendLine("- **Stitching:** ${pack.finalAssembly.stitchingNotes}")
         appendLine("- **Audio & Caption Sync:** ${pack.finalAssembly.audioAndCaptionSyncNotes}")
         appendLine()
+        appendLine("### Final Assembly (No Audio Mix)")
         appendLine("```text")
-        appendLine(pack.finalAssembly.fullAssemblyPrompt.trim())
+        appendLine(pack.finalAssembly.promptFor(FinalAssemblyMode.NO_AUDIO_MIX).trim())
+        appendLine("```")
+        appendLine()
+        appendLine("### Final Assembly (With Audio Mix)")
+        appendLine("```text")
+        appendLine(pack.finalAssembly.promptFor(FinalAssemblyMode.WITH_AUDIO_MIX).trim())
         appendLine("```")
     }
 }

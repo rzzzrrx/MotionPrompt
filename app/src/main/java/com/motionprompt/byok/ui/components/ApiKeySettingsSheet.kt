@@ -2,6 +2,7 @@ package com.motionprompt.byok.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -45,10 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.ThinkingDepth
 import com.motionprompt.byok.presentation.settings.ApiKeySettingsUiAction
 import com.motionprompt.byok.presentation.settings.ApiKeySettingsUiState
 import com.motionprompt.byok.presentation.settings.ApiKeySettingsViewModel
@@ -69,6 +73,7 @@ import com.motionprompt.byok.ui.theme.WarningAmberContainer
 @Composable
 fun ApiKeySettingsSheet(
     onDismiss: () -> Unit,
+    onOpenUsage: (() -> Unit)? = null,
     viewModel: ApiKeySettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -85,6 +90,7 @@ fun ApiKeySettingsSheet(
         ApiKeySettingsSheetContent(
             uiState = uiState,
             onAction = viewModel::onAction,
+            onOpenUsage = onOpenUsage,
         )
     }
 }
@@ -93,6 +99,7 @@ fun ApiKeySettingsSheet(
 private fun ApiKeySettingsSheetContent(
     uiState: ApiKeySettingsUiState,
     onAction: (ApiKeySettingsUiAction) -> Unit,
+    onOpenUsage: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -240,6 +247,13 @@ private fun ApiKeySettingsSheetContent(
                     isError = true,
                 )
             }
+            is KeyTestStatus.RateLimited -> {
+                RateLimitBanner(
+                    state = status.banner,
+                    onRetry = { onAction(ApiKeySettingsUiAction.TestKey) },
+                    onOpenUsage = onOpenUsage,
+                )
+            }
             KeyTestStatus.Idle, KeyTestStatus.Testing -> Unit
         }
 
@@ -317,6 +331,82 @@ private fun ApiKeySettingsSheetContent(
                         )
                     }
                 }
+            }
+        }
+
+        HorizontalDivider(color = BorderSubtle)
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Thinking Depth",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = if (uiState.selectedModel.supportsThinkingLevel) {
+                    "Controls reasoning depth for ${uiState.selectedModel.apiId}. Lower depth responds faster."
+                } else {
+                    "Applies to gemini-4-hydrogen and gemini-4-neon (not sent on ${uiState.selectedModel.apiId})."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThinkingDepth.entries.forEach { depth ->
+                    val isSelected = uiState.thinkingDepth == depth
+                    Surface(
+                        onClick = { onAction(ApiKeySettingsUiAction.SelectThinkingDepth(depth)) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) AccentViolet.copy(alpha = 0.16f) else SurfaceCard,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) AccentViolet else BorderSubtle,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = depth.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) AccentViolet else MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "${uiState.thinkingDepth.apiValue}: ${uiState.thinkingDepth.description}",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+        }
+
+        if (onOpenUsage != null) {
+            HorizontalDivider(color = BorderSubtle)
+            OutlinedButton(
+                onClick = onOpenUsage,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, BorderSubtle),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BarChart,
+                    contentDescription = null,
+                    tint = AccentViolet,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("View Usage & Quota")
             }
         }
 

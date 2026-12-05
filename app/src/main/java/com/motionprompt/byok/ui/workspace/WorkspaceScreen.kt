@@ -46,6 +46,7 @@ import com.motionprompt.byok.presentation.workspace.WorkspaceUiEvent
 import com.motionprompt.byok.presentation.workspace.WorkspaceViewModel
 import com.motionprompt.byok.ui.components.ApiKeySettingsSheet
 import com.motionprompt.byok.ui.components.ApiKeyStatusPill
+import com.motionprompt.byok.ui.components.UsageQuotaSheet
 import com.motionprompt.byok.ui.theme.AccentViolet
 import com.motionprompt.byok.ui.theme.ObsidianBackground
 import com.motionprompt.byok.ui.theme.SurfaceLow
@@ -65,6 +66,7 @@ fun WorkspaceScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showKeySheet by remember { mutableStateOf(false) }
+    var showUsageSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.uiEvents.collect { event ->
@@ -187,6 +189,12 @@ fun WorkspaceScreen(
                     WorkspaceTab.PROMPTS -> {
                         PromptsTab(
                             project = project,
+                            projectUsage = uiState.projectUsage,
+                            selectedAssemblyMode = uiState.selectedAssemblyMode,
+                            onSelectAssemblyMode = { mode ->
+                                viewModel.onAction(WorkspaceUiAction.SelectFinalAssemblyMode(mode))
+                            },
+                            onUsageClick = { showUsageSheet = true },
                             onCopyPrompt = { label, text ->
                                 clipboardManager.setText(AnnotatedString(text.trim()))
                                 scope.launch {
@@ -231,12 +239,23 @@ fun WorkspaceScreen(
             },
             onDismiss = { viewModel.onAction(WorkspaceUiAction.DismissRefineDialog) },
             onSubmit = { viewModel.onAction(WorkspaceUiAction.SubmitRefine) },
+            onOpenUsage = { showUsageSheet = true },
         )
     }
 
     if (showKeySheet) {
         ApiKeySettingsSheet(
             onDismiss = { showKeySheet = false },
+            onOpenUsage = {
+                showKeySheet = false
+                showUsageSheet = true
+            },
+        )
+    }
+
+    if (showUsageSheet) {
+        UsageQuotaSheet(
+            onDismiss = { showUsageSheet = false },
         )
     }
 }

@@ -6,10 +6,15 @@ import com.motionprompt.byok.data.mapper.ProjectEntityMapper
 import com.motionprompt.byok.data.remote.GeminiApiClient
 import com.motionprompt.byok.domain.model.CreateProjectRequest
 import com.motionprompt.byok.domain.model.DomainError
+import com.motionprompt.byok.domain.model.FinalAssemblyMode
+import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.Project
 import com.motionprompt.byok.domain.model.RefineTarget
+import com.motionprompt.byok.domain.model.UsageActionType
 import com.motionprompt.byok.domain.repository.ProjectRepository
 import com.motionprompt.byok.domain.repository.SettingsRepository
+import com.motionprompt.byok.domain.repository.UsageRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -19,6 +24,7 @@ class ProjectRepositoryImpl @Inject constructor(
     private val projectDao: ProjectDao,
     private val mapper: ProjectEntityMapper,
     private val settingsRepository: SettingsRepository,
+    private val usageRepository: UsageRepository,
     private val geminiApiClient: GeminiApiClient,
 ) : ProjectRepository {
 
@@ -38,22 +44,43 @@ class ProjectRepositoryImpl @Inject constructor(
         if (projectDao.count() == 0) {
             val sample = SampleProjectSeed.createSampleProject()
             projectDao.upsert(mapper.toEntity(sample))
+            return
+        }
+        val existingSampleEntity = projectDao.getById(SampleProjectSeed.SAMPLE_PROJECT_ID) ?: return
+        val existingSample = runCatching { mapper.toDomain(existingSampleEntity) }.getOrNull() ?: return
+        if (existingSample.promptPack.finalAssembly.assemblyPromptWithAudio.isBlank()) {
+            val freshSample = SampleProjectSeed.createSampleProject()
+            val upgraded = existingSample.copy(
+                promptPack = existingSample.promptPack.copy(
+                    finalAssembly = freshSample.promptPack.finalAssembly,
+                ),
+            )
+            projectDao.upsert(mapper.toEntity(upgraded))
         }
     }
 
-    override suspend fun createAndGenerateProject(request: CreateProjectRequest): Result<Project> {
+    override suspend fun createAndGenerateProject(
+        request: CreateProjectRequest,
+        modelOverride: GeminiModel?,
+        onStatusUpdate: (String) -> Unit,
+    ): Result<Project> {
         val apiKey = settingsRepository.getApiKey()
             ?: return Result.failure(DomainError.MissingApiKey)
-        val model = settingsRepository.getSelectedModel()
+        val model = modelOverride ?: settingsRepository.getSelectedModel()
+        val thinkingDepth = settingsRepository.getThinkingDepth()
 
         return runCatching {
-            val promptPack = geminiApiClient.generatePromptPack(
+            val callResult = geminiApiClient.generatePromptPack(
                 apiKey = apiKey,
                 model = model,
+                thinkingDepth = thinkingDepth,
                 request = request,
+                onStatusUpdate = onStatusUpdate,
             )
+            val promptPack = callResult.data
+            val projectId = UUID.randomUUID().toString()
             val project = Project(
-                id = UUID.randomUUID().toString(),
+                id = projectId,
                 title = promptPack.projectTitle.ifBlank {
                     "${request.topic.trim()} - ${request.duration.label}"
                 },
@@ -69,7 +96,17 @@ class ProjectRepositoryImpl @Inject constructor(
                 completedStepIds = emptySet(),
             )
             projectDao.upsert(mapper.toEntity(project))
+            runCatching {
+                usageRepository.recordUsage(
+                    projectId = projectId,
+                    modelId = model.apiId,
+                    actionType = UsageActionType.GENERATE,
+                    usage = callResult.usage,
+                )
+            }
             project
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
         }
     }
 
@@ -87,6 +124,7 @@ class ProjectRepositoryImpl @Inject constructor(
         projectId: String,
         target: RefineTarget,
         instruction: String,
+        onStatusUpdate: (String) -> Unit,
     ): Result<Project> {
         val apiKey = settingsRepository.getApiKey()
             ?: return Result.failure(DomainError.MissingApiKey)
@@ -95,44 +133,74 @@ class ProjectRepositoryImpl @Inject constructor(
         val project = mapper.toDomain(entity)
 
         return runCatching {
-            val updatedPack = when (target) {
+            val (updatedPack, tokenUsage) = when (target) {
                 RefineTarget.DesignBibleTarget -> {
-                    val refinedBible = geminiApiClient.refineDesignBible(
+                    val callResult = geminiApiClient.refineDesignBible(
                         apiKey = apiKey,
                         project = project,
                         instruction = instruction.trim(),
+                        onStatusUpdate = onStatusUpdate,
                     )
-                    project.promptPack.copy(designBible = refinedBible)
+                    project.promptPack.copy(designBible = callResult.data) to callResult.usage
                 }
 
                 is RefineTarget.SceneTarget -> {
                     val existingScene = project.promptPack.scenePrompts
                         .firstOrNull { it.sceneNumber == target.sceneNumber }
                         ?: throw DomainError.ApiError("Scene ${target.sceneNumber} not found.")
-                    val refinedScene = geminiApiClient.refineScenePrompt(
+                    val callResult = geminiApiClient.refineScenePrompt(
                         apiKey = apiKey,
                         project = project,
                         scene = existingScene,
                         instruction = instruction.trim(),
-                    ).copy(sceneNumber = existingScene.sceneNumber)
+                        onStatusUpdate = onStatusUpdate,
+                    )
+                    val refinedScene = callResult.data.copy(sceneNumber = existingScene.sceneNumber)
                     val updatedScenes = project.promptPack.scenePrompts.map { scene ->
                         if (scene.sceneNumber == target.sceneNumber) refinedScene else scene
                     }
-                    project.promptPack.copy(scenePrompts = updatedScenes)
+                    project.promptPack.copy(scenePrompts = updatedScenes) to callResult.usage
                 }
 
-                RefineTarget.FinalAssemblyTarget -> {
-                    val refinedAssembly = geminiApiClient.refineFinalAssembly(
+                is RefineTarget.FinalAssemblyTarget -> {
+                    val callResult = geminiApiClient.refineFinalAssembly(
                         apiKey = apiKey,
                         project = project,
+                        mode = target.mode,
                         instruction = instruction.trim(),
+                        onStatusUpdate = onStatusUpdate,
                     )
-                    project.promptPack.copy(finalAssembly = refinedAssembly)
+                    val existing = project.promptPack.finalAssembly
+                    val refined = callResult.data
+                    val mergedAssembly = when (target.mode) {
+                        FinalAssemblyMode.NO_AUDIO_MIX -> existing.copy(
+                            title = refined.title.ifBlank { existing.title },
+                            stitchingNotes = refined.stitchingNotes.ifBlank { existing.stitchingNotes },
+                            assemblyPromptNoAudio = refined.assemblyPromptNoAudio.ifBlank { existing.assemblyPromptNoAudio },
+                        )
+                        FinalAssemblyMode.WITH_AUDIO_MIX -> existing.copy(
+                            title = refined.title.ifBlank { existing.title },
+                            stitchingNotes = refined.stitchingNotes.ifBlank { existing.stitchingNotes },
+                            audioAndCaptionSyncNotes = refined.audioAndCaptionSyncNotes.ifBlank { existing.audioAndCaptionSyncNotes },
+                            assemblyPromptWithAudio = refined.assemblyPromptWithAudio.ifBlank { existing.assemblyPromptWithAudio },
+                        )
+                    }
+                    project.promptPack.copy(finalAssembly = mergedAssembly) to callResult.usage
                 }
             }
             val updatedProject = project.copy(promptPack = updatedPack)
             projectDao.upsert(mapper.toEntity(updatedProject))
+            runCatching {
+                usageRepository.recordUsage(
+                    projectId = projectId,
+                    modelId = GeminiModel.REFINEMENT.apiId,
+                    actionType = UsageActionType.REFINE,
+                    usage = tokenUsage,
+                )
+            }
             updatedProject
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
         }
     }
 

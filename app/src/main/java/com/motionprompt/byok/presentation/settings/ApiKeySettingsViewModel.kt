@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motionprompt.byok.domain.model.DomainError
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.ThinkingDepth
 import com.motionprompt.byok.domain.repository.SettingsRepository
+import com.motionprompt.byok.presentation.common.toBannerState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +38,7 @@ class ApiKeySettingsViewModel @Inject constructor(
             hasApiKey = saved.hasApiKey,
             maskedKeyPreview = saved.maskedKeyPreview,
             selectedModel = saved.selectedModel,
+            thinkingDepth = saved.thinkingDepth,
             keyInput = draft.keyInput,
             isKeyVisible = draft.isKeyVisible,
             testStatus = draft.testStatus,
@@ -63,6 +66,7 @@ class ApiKeySettingsViewModel @Inject constructor(
             ApiKeySettingsUiAction.TestKey -> testKey()
             ApiKeySettingsUiAction.ClearKey -> clearKey()
             is ApiKeySettingsUiAction.SelectModel -> selectModel(action.model)
+            is ApiKeySettingsUiAction.SelectThinkingDepth -> selectThinkingDepth(action.depth)
             ApiKeySettingsUiAction.ResetTransientStatus -> {
                 draftState.update { it.copy(testStatus = KeyTestStatus.Idle, isKeyVisible = false) }
             }
@@ -124,11 +128,14 @@ class ApiKeySettingsViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     draftState.update {
-                        it.copy(
-                            testStatus = KeyTestStatus.Error(
+                        val nextStatus = if (error is DomainError.RateLimited) {
+                            KeyTestStatus.RateLimited(error.toBannerState())
+                        } else {
+                            KeyTestStatus.Error(
                                 error.message ?: "Unable to verify this API key."
-                            ),
-                        )
+                            )
+                        }
+                        it.copy(testStatus = nextStatus)
                     }
                 },
             )
@@ -153,6 +160,12 @@ class ApiKeySettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.selectModel(model)
             draftState.update { it.copy(testStatus = KeyTestStatus.Idle) }
+        }
+    }
+
+    private fun selectThinkingDepth(depth: ThinkingDepth) {
+        viewModelScope.launch {
+            settingsRepository.selectThinkingDepth(depth)
         }
     }
 }

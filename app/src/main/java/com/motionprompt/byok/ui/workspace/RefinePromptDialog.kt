@@ -27,9 +27,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.presentation.workspace.RefineDialogState
+import com.motionprompt.byok.ui.components.RateLimitBanner
 import com.motionprompt.byok.ui.theme.AccentCyan
 import com.motionprompt.byok.ui.theme.ErrorRose
 import com.motionprompt.byok.ui.theme.ErrorRoseContainer
@@ -50,6 +52,7 @@ fun RefinePromptDialog(
     onInstructionChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
+    onOpenUsage: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -107,7 +110,17 @@ fun RefinePromptDialog(
                     placeholder = { Text("e.g. Make the camera zoom slower and add subtle star trails") },
                 )
 
-                if (state.errorMessage != null) {
+                if (state.rateLimitError != null) {
+                    RateLimitBanner(
+                        state = state.rateLimitError,
+                        onRetry = {
+                            if (state.instruction.isNotBlank() && !state.isRefining) {
+                                onSubmit()
+                            }
+                        },
+                        onOpenUsage = onOpenUsage,
+                    )
+                } else if (state.errorMessage != null) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = ErrorRoseContainer,
@@ -153,7 +166,11 @@ fun RefinePromptDialog(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Refining...")
+                    Text(
+                        text = state.statusMessage ?: "Refining...",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 } else {
                     Text("Refine")
                 }

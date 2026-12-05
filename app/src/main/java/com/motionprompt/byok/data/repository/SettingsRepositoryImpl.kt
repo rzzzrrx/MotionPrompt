@@ -4,8 +4,10 @@ import com.motionprompt.byok.data.local.settings.SecureSettingsDataStore
 import com.motionprompt.byok.data.remote.GeminiApiClient
 import com.motionprompt.byok.domain.model.DomainError
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.ThinkingDepth
 import com.motionprompt.byok.domain.repository.SettingsRepository
 import com.motionprompt.byok.domain.repository.UserApiSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -23,6 +25,9 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun getSelectedModel(): GeminiModel =
         secureSettingsDataStore.getSelectedModel()
 
+    override suspend fun getThinkingDepth(): ThinkingDepth =
+        secureSettingsDataStore.getThinkingDepth()
+
     override suspend fun saveApiKey(rawKey: String) {
         secureSettingsDataStore.saveApiKey(rawKey.filterNot { it.isWhitespace() })
     }
@@ -35,6 +40,10 @@ class SettingsRepositoryImpl @Inject constructor(
         secureSettingsDataStore.selectModel(model)
     }
 
+    override suspend fun selectThinkingDepth(depth: ThinkingDepth) {
+        secureSettingsDataStore.selectThinkingDepth(depth)
+    }
+
     override suspend fun testApiKey(candidateKey: String): Result<String> {
         val cleanKey = candidateKey.filterNot { it.isWhitespace() }
         if (cleanKey.isEmpty()) {
@@ -42,6 +51,8 @@ class SettingsRepositoryImpl @Inject constructor(
         }
         return runCatching {
             geminiApiClient.testApiKey(cleanKey)
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
         }
     }
 }

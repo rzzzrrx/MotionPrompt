@@ -17,15 +17,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +38,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.motionprompt.byok.domain.model.AspectRatioOption
 import com.motionprompt.byok.domain.model.DurationOption
@@ -56,8 +61,10 @@ fun CreateProjectSheet(
     form: CreateProjectFormState,
     hasApiKey: Boolean,
     selectedModel: GeminiModel,
+    dailyAlertMessage: String? = null,
     onAction: (HomeUiAction) -> Unit,
     onOpenKeySettings: () -> Unit,
+    onOpenUsage: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -85,6 +92,42 @@ fun CreateProjectSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
+            }
+
+            if (dailyAlertMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = WarningAmberContainer,
+                    border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = WarningAmber,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = dailyAlertMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarningAmber,
+                            )
+                        }
+                        TextButton(onClick = onOpenUsage) {
+                            Text("Usage", color = WarningAmber)
+                        }
+                    }
+                }
             }
 
             if (!hasApiKey) {
@@ -217,7 +260,71 @@ fun CreateProjectSheet(
                 }
             }
 
-            if (form.errorMessage != null) {
+            if (form.rateLimitError != null) {
+                RateLimitBanner(
+                    state = form.rateLimitError,
+                    onRetry = {
+                        if (form.canSubmit) {
+                            onAction(HomeUiAction.GenerateProject)
+                        }
+                    },
+                    onOpenUsage = onOpenUsage,
+                )
+            } else if (form.serverBusyError != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ErrorRoseContainer,
+                    border = BorderStroke(1.dp, ErrorRose.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = ErrorRose,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Gemini Servers Busy (HTTP 503)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ErrorRose,
+                            )
+                        }
+                        Text(
+                            text = form.serverBusyError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ErrorRose.copy(alpha = 0.92f),
+                        )
+                        OutlinedButton(
+                            onClick = { onAction(HomeUiAction.RetryWithFlashLite) },
+                            enabled = form.canSubmit,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ErrorRose.copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRose),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = "Retry with ${GeminiModel.GEMINI_3_5_FLASH_LITE.apiId}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            } else if (form.errorMessage != null) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = ErrorRoseContainer,
@@ -241,7 +348,7 @@ fun CreateProjectSheet(
                             color = ErrorRose,
                             modifier = Modifier.weight(1f),
                         )
-                        if (selectedModel.requiresPaidTier) {
+                        if (selectedModel.requiresPaidTier || form.isTimeoutError) {
                             TextButton(onClick = onOpenKeySettings) {
                                 Text("Settings", color = ErrorRose)
                             }
@@ -265,7 +372,11 @@ fun CreateProjectSheet(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(modifier = Modifier.size(10.dp))
-                    Text("Generating Prompt Chain...")
+                    Text(
+                        text = form.generatingStatusText ?: "Generating Prompt Chain...",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,

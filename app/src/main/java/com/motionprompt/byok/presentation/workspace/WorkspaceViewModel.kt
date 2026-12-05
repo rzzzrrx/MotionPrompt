@@ -4,9 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motionprompt.byok.domain.formatter.MarkdownExporter
+import com.motionprompt.byok.domain.model.DomainError
+import com.motionprompt.byok.domain.model.FinalAssemblyMode
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.repository.ProjectRepository
 import com.motionprompt.byok.domain.repository.SettingsRepository
+import com.motionprompt.byok.domain.repository.UsageRepository
+import com.motionprompt.byok.presentation.common.toBannerState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,28 +29,40 @@ class WorkspaceViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val projectRepository: ProjectRepository,
     settingsRepository: SettingsRepository,
+    usageRepository: UsageRepository,
     private val markdownExporter: MarkdownExporter,
 ) : ViewModel() {
 
     private val projectId: String = checkNotNull(savedStateHandle.get<String>("projectId"))
 
     private val selectedTab = MutableStateFlow(WorkspaceTab.PROMPTS)
+    private val selectedAssemblyMode = MutableStateFlow(FinalAssemblyMode.NO_AUDIO_MIX)
     private val refineDialogState = MutableStateFlow<RefineDialogState?>(null)
 
     private val _uiEvents = MutableSharedFlow<WorkspaceUiEvent>()
     val uiEvents: SharedFlow<WorkspaceUiEvent> = _uiEvents.asSharedFlow()
 
+    private val workspaceControlsFlow = combine(
+        selectedTab,
+        selectedAssemblyMode,
+        refineDialogState,
+    ) { tab, assemblyMode, refine ->
+        Triple(tab, assemblyMode, refine)
+    }
+
     val uiState: StateFlow<WorkspaceUiState> = combine(
         projectRepository.observeProject(projectId),
         settingsRepository.observeSettings(),
-        selectedTab,
-        refineDialogState,
-    ) { project, settings, tab, refine ->
+        usageRepository.observeProjectUsage(projectId),
+        workspaceControlsFlow,
+    ) { project, settings, projectUsage, (tab, assemblyMode, refine) ->
         WorkspaceUiState(
             project = project,
+            projectUsage = projectUsage,
             isLoading = project == null,
             hasApiKey = settings.hasApiKey,
             selectedTab = tab,
+            selectedAssemblyMode = assemblyMode,
             refineDialog = refine,
         )
     }.stateIn(
@@ -59,6 +75,9 @@ class WorkspaceViewModel @Inject constructor(
         when (action) {
             is WorkspaceUiAction.SelectTab -> {
                 selectedTab.value = action.tab
+            }
+            is WorkspaceUiAction.SelectFinalAssemblyMode -> {
+                selectedAssemblyMode.value = action.mode
             }
             is WorkspaceUiAction.ToggleStepDone -> {
                 viewModelScope.launch {
@@ -78,7 +97,11 @@ class WorkspaceViewModel @Inject constructor(
             }
             is WorkspaceUiAction.RefineInstructionChanged -> {
                 refineDialogState.update { current ->
-                    current?.copy(instruction = action.value, errorMessage = null)
+                    current?.copy(
+                        instruction = action.value,
+                        errorMessage = null,
+                        rateLimitError = null,
+                    )
                 }
             }
             WorkspaceUiAction.SubmitRefine -> submitRefine()
@@ -92,11 +115,27 @@ class WorkspaceViewModel @Inject constructor(
         if (instruction.isEmpty() || dialog.isRefining) return
 
         viewModelScope.launch {
-            refineDialogState.update { it?.copy(isRefining = true, errorMessage = null) }
+            refineDialogState.update {
+                it?.copy(
+                    isRefining = true,
+                    statusMessage = "Refining...",
+                    errorMessage = null,
+                    rateLimitError = null,
+                )
+            }
             val result = projectRepository.refinePromptStep(
                 projectId = projectId,
                 target = dialog.target,
                 instruction = instruction,
+                onStatusUpdate = { status ->
+                    refineDialogState.update { current ->
+                        if (current?.isRefining == true) {
+                            current.copy(statusMessage = status)
+                        } else {
+                            current
+                        }
+                    }
+                },
             )
             result.fold(
                 onSuccess = {
@@ -109,10 +148,21 @@ class WorkspaceViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     refineDialogState.update {
-                        it?.copy(
-                            isRefining = false,
-                            errorMessage = error.message ?: "Failed to refine prompt.",
-                        )
+                        if (error is DomainError.RateLimited) {
+                            it?.copy(
+                                isRefining = false,
+                                statusMessage = null,
+                                errorMessage = null,
+                                rateLimitError = error.toBannerState(),
+                            )
+                        } else {
+                            it?.copy(
+                                isRefining = false,
+                                statusMessage = null,
+                                errorMessage = error.message ?: "Failed to refine prompt.",
+                                rateLimitError = null,
+                            )
+                        }
                     }
                 },
             )

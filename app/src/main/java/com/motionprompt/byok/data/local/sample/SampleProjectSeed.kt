@@ -275,22 +275,37 @@ object SampleProjectSeed {
         )
 
         val finalAssembly = FinalAssemblyPrompt(
-            title = "Master 45s Stitch + Audio & Caption Sync",
+            title = "Master 45s Stitch & Delivery",
             stitchingNotes = "Stitch Scenes 1-6 into one continuous 45-second timeline sharing a persistent parallax starfield background layer so scene transitions feel like a single uninterrupted camera flight.",
-            audioAndCaptionSyncNotes = "Layer warm lo-fi kalimba/ambient synth bed at -18 LUFS ducking -4dB under voiceover (-14 LUFS). Place animated 2-line captions inside the bottom 22% safe zone with active word highlight in #F9D689.",
-            fullAssemblyPrompt = """
-                [FINAL ASSEMBLY · MASTER 45S TIMELINE]
+            audioAndCaptionSyncNotes = "Generate warm English narration from the full 6-scene script, sync word-highlighted 2-line captions inside the bottom 22% safe zone (#F8FAFC base / #F9D689 active word), and duck a cozy ambient lo-fi kalimba music bed to ~15-20% volume underneath the voiceover with a smooth 1.0s end fade-out.",
+            assemblyPromptNoAudio = """
+                [FINAL ASSEMBLY · NO AUDIO MIX · VISUAL-ONLY MASTER 45S]
                 Format: 9:16 vertical (1080x1920), 45.0 seconds total.
                 Shared Persistent Layer: Keep the #0B1026 -> #182247 starfield and subtle nebula parallax running continuously underneath all scenes so transitions never reset star positions.
-                Timeline Map:
-                - Scene 1 (0:00-0:07) · smooth overlapping spring transition into Scene 2
-                - Scene 2 (0:07-0:15) · continuous horizon roll into Scene 3
-                - Scene 3 (0:15-0:22) · smooth camera zoom-out bridge into Scene 4
-                - Scene 4 (0:22-0:30) · arrival ripple transition into Scene 5
-                - Scene 5 (0:30-0:38) · star-convergence transition into Scene 6
-                - Scene 6 (0:38-0:45) · gentle 0.5s starlight tail fade
-                Audio Mix: Warm cozy space lo-fi bed at -18 LUFS with subtle whoosh/chime foley on pop-ins; voiceover mastered at -14 LUFS.
-                Captions: Render centered kinetic captions exclusively inside the bottom 22% safe zone, bold rounded sans-serif, #F8FAFC base with #F9D689 active-word highlight and soft #0B1026 pill backdrop.
+                Timeline & Transitions:
+                - Scene 1 (0:00-0:07): Smooth overlapping spring transition into Scene 2.
+                - Scene 2 (0:07-0:15): Continuous clockwise planet horizon roll into Scene 3.
+                - Scene 3 (0:15-0:22): Smooth ease-out camera pull-back bridge into Scene 4.
+                - Scene 4 (0:22-0:30): Concentric arrival ripple wipe into Scene 5.
+                - Scene 5 (0:30-0:38): Constellation star convergence into Scene 6.
+                - Scene 6 (0:38-0:45): Calm weightless idle drift ending with a 0.5s starlight fade.
+                Safe Zone: Preserve a completely clean, uncluttered bottom 22% safe zone across the entire 45-second runtime for external captions.
+                Strict Output Rules: Visuals ONLY. Do NOT generate any audio, narration voiceover, sound effects, background music, or baked-in text captions/subtitles.
+            """.trimIndent(),
+            assemblyPromptWithAudio = """
+                [FINAL ASSEMBLY · WITH AUDIO MIX · ALL-IN-ONE AI AGENT 45S]
+                Format: 9:16 vertical (1080x1920), 45.0 seconds total.
+                Shared Persistent Layer: Keep the #0B1026 -> #182247 starfield and subtle nebula parallax running continuously underneath all scenes so transitions never reset star positions.
+                Timeline & Transitions:
+                - Scene 1 (0:00-0:07): Smooth overlapping spring transition into Scene 2.
+                - Scene 2 (0:07-0:15): Continuous clockwise planet horizon roll into Scene 3.
+                - Scene 3 (0:15-0:22): Smooth ease-out camera pull-back bridge into Scene 4.
+                - Scene 4 (0:22-0:30): Concentric arrival ripple wipe into Scene 5.
+                - Scene 5 (0:30-0:38): Constellation star convergence into Scene 6.
+                - Scene 6 (0:38-0:45): Calm weightless idle drift with a 0.5s starlight fade.
+                Voiceover Narration (English): Generate warm, clear, friendly English narration speaking the full 6-scene storyboard script timed precisely to each scene window (0:00-0:07, 0:07-0:15, 0:15-0:22, 0:22-0:30, 0:30-0:38, 0:38-0:45), finishing by 0:43.2 so the final 1.8s breathes cleanly on the hero end-card.
+                Synced Captions: Render centered 2-line word-highlighted captions strictly inside the bottom 22% safe zone using bold rounded sans-serif (#F8FAFC base, #F9D689 active spoken word, soft translucent #0B1026 backdrop) tightly synchronized to the generated voiceover.
+                Background Music & Mix: Mix a subtle cozy ambient lo-fi kalimba/synth music bed ducked underneath the narration at ~15-20% volume with gentle soft chime transitions and a smooth 1.0s fade-out at 0:44-0:45.
             """.trimIndent(),
         )
 

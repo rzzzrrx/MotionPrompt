@@ -22,17 +22,32 @@ data class GeminiPart(
 )
 
 @Serializable
+data class GeminiThinkingConfig(
+    val thinkingLevel: String,
+)
+
+@Serializable
 data class GeminiGenerationConfig(
     val temperature: Double? = null,
     val maxOutputTokens: Int? = null,
     val responseMimeType: String? = null,
     val responseSchema: JsonObject? = null,
+    val thinkingConfig: GeminiThinkingConfig? = null,
 )
 
 @Serializable
 data class GeminiGenerateResponse(
     val candidates: List<GeminiCandidate> = emptyList(),
+    val usageMetadata: GeminiUsageMetadata? = null,
     val error: GeminiErrorBody? = null,
+)
+
+@Serializable
+data class GeminiUsageMetadata(
+    val promptTokenCount: Int? = null,
+    val candidatesTokenCount: Int? = null,
+    val thoughtsTokenCount: Int? = null,
+    val totalTokenCount: Int? = null,
 )
 
 @Serializable
@@ -61,4 +76,5 @@ data class GeminiErrorBody(
     val code: Int? = null,
     val message: String? = null,
     val status: String? = null,
+    val details: List<JsonObject> = emptyList(),
 )

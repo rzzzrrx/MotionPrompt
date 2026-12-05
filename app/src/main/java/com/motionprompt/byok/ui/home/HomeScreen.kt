@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,12 +54,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.motionprompt.byok.domain.model.Project
+import com.motionprompt.byok.domain.model.ProjectUsageSummary
+import com.motionprompt.byok.domain.usage.QuotaResetInfo
+import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import com.motionprompt.byok.presentation.home.HomeUiAction
 import com.motionprompt.byok.presentation.home.HomeUiEvent
 import com.motionprompt.byok.presentation.home.HomeViewModel
 import com.motionprompt.byok.ui.components.ApiKeySettingsSheet
 import com.motionprompt.byok.ui.components.ApiKeyStatusPill
 import com.motionprompt.byok.ui.components.CreateProjectSheet
+import com.motionprompt.byok.ui.components.ProjectUsageFooterPill
+import com.motionprompt.byok.ui.components.UsageQuotaSheet
 import com.motionprompt.byok.ui.theme.AccentCyan
 import com.motionprompt.byok.ui.theme.AccentCyanContainer
 import com.motionprompt.byok.ui.theme.AccentViolet
@@ -69,6 +76,8 @@ import com.motionprompt.byok.ui.theme.SurfaceCard
 import com.motionprompt.byok.ui.theme.SurfaceElevated
 import com.motionprompt.byok.ui.theme.TextMuted
 import com.motionprompt.byok.ui.theme.TextSecondary
+import com.motionprompt.byok.ui.theme.WarningAmber
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,7 +88,16 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showKeySheet by remember { mutableStateOf(false) }
+    var showUsageSheet by remember { mutableStateOf(false) }
     var pendingDeleteProject by remember { mutableStateOf<Project?>(null) }
+    var liveResetInfo by remember { mutableStateOf(UsageTimeUtils.computeQuotaResetInfo()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            liveResetInfo = UsageTimeUtils.computeQuotaResetInfo()
+            delay(30_000L)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.uiEvents.collect { event ->
@@ -112,6 +130,13 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showUsageSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.BarChart,
+                            contentDescription = "Usage & Quota",
+                            tint = if (uiState.dailyAlertMessage != null) WarningAmber else TextSecondary,
+                        )
+                    }
                     ApiKeyStatusPill(
                         hasApiKey = uiState.hasApiKey,
                         onClick = { showKeySheet = true },
@@ -136,66 +161,80 @@ fun HomeScreen(
             )
         },
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            when {
-                uiState.isLoading -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
+            QuotaResetHeaderPill(
+                resetInfo = liveResetInfo,
+                hasAlert = uiState.dailyAlertMessage != null,
+                onClick = { showUsageSheet = true },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
 
-                uiState.projects.isEmpty() -> {
-                    EmptyProjectsState(
-                        onCreateClick = { viewModel.onAction(HomeUiAction.OpenCreateSheet) },
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                when {
+                    uiState.isLoading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 8.dp,
-                            bottom = 96.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        item(key = "section_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Saved Projects (${uiState.projects.size})",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TextSecondary,
-                                )
-                                Text(
-                                    text = uiState.selectedModel.apiId,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextMuted,
+                    uiState.projects.isEmpty() -> {
+                        EmptyProjectsState(
+                            onCreateClick = { viewModel.onAction(HomeUiAction.OpenCreateSheet) },
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 8.dp,
+                                bottom = 96.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            item(key = "section_header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Saved Projects (${uiState.projects.size})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TextSecondary,
+                                    )
+                                    Text(
+                                        text = uiState.selectedModel.apiId,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted,
+                                    )
+                                }
+                            }
+
+                            items(
+                                items = uiState.projects,
+                                key = { it.id },
+                            ) { project ->
+                                ProjectCard(
+                                    project = project,
+                                    usage = uiState.projectUsageById[project.id],
+                                    onClick = { onOpenProject(project.id) },
+                                    onDeleteClick = { pendingDeleteProject = project },
                                 )
                             }
-                        }
-
-                        items(
-                            items = uiState.projects,
-                            key = { it.id },
-                        ) { project ->
-                            ProjectCard(
-                                project = project,
-                                onClick = { onOpenProject(project.id) },
-                                onDeleteClick = { pendingDeleteProject = project },
-                            )
                         }
                     }
                 }
@@ -208,14 +247,26 @@ fun HomeScreen(
             form = uiState.createForm,
             hasApiKey = uiState.hasApiKey,
             selectedModel = uiState.selectedModel,
+            dailyAlertMessage = uiState.dailyAlertMessage,
             onAction = viewModel::onAction,
             onOpenKeySettings = { showKeySheet = true },
+            onOpenUsage = { showUsageSheet = true },
         )
     }
 
     if (showKeySheet) {
         ApiKeySettingsSheet(
             onDismiss = { showKeySheet = false },
+            onOpenUsage = {
+                showKeySheet = false
+                showUsageSheet = true
+            },
+        )
+    }
+
+    if (showUsageSheet) {
+        UsageQuotaSheet(
+            onDismiss = { showUsageSheet = false },
         )
     }
 
@@ -254,6 +305,7 @@ fun HomeScreen(
 @Composable
 private fun ProjectCard(
     project: Project,
+    usage: ProjectUsageSummary?,
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -357,6 +409,51 @@ private fun ProjectCard(
                     trackColor = SurfaceElevated,
                 )
             }
+
+            if (!project.isSample && usage != null && usage.totalTokens > 0L) {
+                ProjectUsageFooterPill(usage = usage)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuotaResetHeaderPill(
+    resetInfo: QuotaResetInfo,
+    hasAlert: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = if (hasAlert) WarningAmber else AccentCyan
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceCard,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (hasAlert) WarningAmber.copy(alpha = 0.5f) else BorderSubtle,
+        ),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Schedule,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = "${resetInfo.countdownLabel} • Resets ${resetInfo.localResetTimeText} (Local Time)",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (hasAlert) WarningAmber else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

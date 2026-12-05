@@ -42,13 +42,39 @@ data class ScenePrompt(
     val fullAnimationPrompt: String,
 )
 
+enum class FinalAssemblyMode(
+    val label: String,
+    val helperHint: String,
+) {
+    NO_AUDIO_MIX(
+        label = "No Audio Mix",
+        helperHint = "Best if you'll add voiceover & captions externally (CapCut, ElevenLabs, etc.)",
+    ),
+    WITH_AUDIO_MIX(
+        label = "With Audio Mix",
+        helperHint = "Best if your AI agent generates voiceover, BGM & synced captions directly",
+    ),
+}
+
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class FinalAssemblyPrompt(
     val title: String,
     val stitchingNotes: String,
     val audioAndCaptionSyncNotes: String,
-    val fullAssemblyPrompt: String,
-)
+    @JsonNames("fullAssemblyPrompt")
+    val assemblyPromptNoAudio: String = "",
+    val assemblyPromptWithAudio: String = "",
+) {
+    fun promptFor(mode: FinalAssemblyMode): String = when (mode) {
+        FinalAssemblyMode.NO_AUDIO_MIX -> {
+            assemblyPromptNoAudio.ifBlank { assemblyPromptWithAudio }
+        }
+        FinalAssemblyMode.WITH_AUDIO_MIX -> {
+            assemblyPromptWithAudio.ifBlank { assemblyPromptNoAudio }
+        }
+    }
+}
 
 @Serializable
 data class PromptPack(
@@ -95,5 +121,5 @@ object PromptStepIds {
 sealed interface RefineTarget {
     data object DesignBibleTarget : RefineTarget
     data class SceneTarget(val sceneNumber: Int) : RefineTarget
-    data object FinalAssemblyTarget : RefineTarget
+    data class FinalAssemblyTarget(val mode: FinalAssemblyMode) : RefineTarget
 }

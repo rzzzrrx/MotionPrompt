@@ -1,6 +1,7 @@
 package com.motionprompt.byok.data.remote
 
 import com.motionprompt.byok.domain.model.CreateProjectRequest
+import com.motionprompt.byok.domain.model.FinalAssemblyMode
 import com.motionprompt.byok.domain.model.Project
 import com.motionprompt.byok.domain.model.ScenePrompt
 import kotlinx.serialization.json.JsonObject
@@ -20,7 +21,9 @@ object PromptSchemaBuilder {
         1. Phase A Design Bible with explicit hex colors, continuous background rules, plain-language motion/easing direction, and a strict bottom 22% caption safe zone.
         2. Storyboard scenes of 6-8 seconds each with exact timestamps (M:SS), voiceover lines, and clear visual beats.
         3. One copyable Animation Scene Prompt per scene containing transition-in, explicit canvas placement, second-by-second motion beats, negative constraints, and caption sync.
-        4. A Final Assembly Prompt detailing master timeline stitching, persistent background continuity, audio ducking, and caption sync.
+        4. A Final Assembly section containing TWO distinct copy-ready prompts:
+           - assemblyPromptNoAudio: Visual-only master assembly combining all scenes with exact transitions and timing, preserving a completely clean bottom 22% safe zone for external captions, and explicitly instructing the target AI NOT to generate audio, voiceover, music, or baked-in text captions.
+           - assemblyPromptWithAudio: All-in-one AI agent assembly combining all scenes AND instructing the AI agent to generate the narration voiceover from the full script in the project's chosen language, sync word-highlighted captions cleanly inside the bottom 22% safe zone, and mix subtle ambient background music ducked underneath the narration (~15-20% volume) with a smooth end fade-out.
     """
 
     fun buildGenerationUserPrompt(request: CreateProjectRequest): String = buildString {
@@ -38,7 +41,9 @@ object PromptSchemaBuilder {
         appendLine("1. Ensure storyboard timestamps sum seamlessly from 0:00 to 0:${request.duration.seconds} with 6-8s per scene.")
         appendLine("2. The number of scenePrompts MUST match the number of storyboard scenes (1-to-1).")
         appendLine("3. Every hex color in colorPaletteHex must be a valid 6-digit hex code like #0B1026.")
-        appendLine("4. Every animationPrompt, fullAnimationPrompt, and fullAssemblyPrompt must be self-contained, copy-ready, and strictly follow the Target AI Direction above.")
+        appendLine("4. Every animationPrompt, fullAnimationPrompt, assemblyPromptNoAudio, and assemblyPromptWithAudio must be self-contained, copy-ready, and strictly follow the Target AI Direction above.")
+        appendLine("5. In finalAssembly.assemblyPromptNoAudio: combine all scenes with exact transitions and timing, preserve a completely clean bottom 22% safe zone for external captions, and explicitly instruct the target AI NOT to generate audio, voiceover, music, or baked-in text captions.")
+        appendLine("6. In finalAssembly.assemblyPromptWithAudio: combine all scenes AND instruct the AI agent to generate the narration voiceover from the full script in ${request.language.label}, sync word-highlighted captions cleanly inside the bottom 22% safe zone, and mix subtle ambient background music ducked underneath the narration (~15-20% volume) with a smooth end fade-out.")
     }
 
     fun buildDesignBibleSchema(): JsonObject = buildJsonObject {
@@ -114,14 +119,50 @@ object PromptSchemaBuilder {
         putJsonObject("properties") {
             putStringProp("title", "Final assembly step title.")
             putStringProp("stitchingNotes", "Sequence stitching and continuous background layer instructions.")
-            putStringProp("audioAndCaptionSyncNotes", "Voiceover, BGM ducking, SFX, and bottom 22% caption sync notes.")
-            putStringProp("fullAssemblyPrompt", "Complete copy-ready Final Assembly animation prompt.")
+            putStringProp("audioAndCaptionSyncNotes", "Voiceover, ambient BGM ducking (~15-20% volume), smooth end fade-out, and bottom 22% caption sync notes.")
+            putStringProp(
+                "assemblyPromptNoAudio",
+                "Complete copy-ready visual-only Final Assembly prompt combining all scenes with exact transitions and timing, keeping the bottom 22% caption safe zone completely clean, and explicitly instructing the target AI NOT to generate audio, voiceover, music, or baked-in text captions.",
+            )
+            putStringProp(
+                "assemblyPromptWithAudio",
+                "Complete copy-ready all-in-one AI agent Final Assembly prompt combining all scenes, instructing the AI agent to generate narration voiceover from the full script in the project language, sync word-highlighted captions inside the bottom 22% safe zone, and mix subtle ambient background music ducked underneath the narration (~15-20% volume) with a smooth end fade-out.",
+            )
         }
         putJsonArray("required") {
             add("title")
             add("stitchingNotes")
             add("audioAndCaptionSyncNotes")
-            add("fullAssemblyPrompt")
+            add("assemblyPromptNoAudio")
+            add("assemblyPromptWithAudio")
+        }
+    }
+
+    fun buildRefineFinalAssemblySchema(mode: FinalAssemblyMode): JsonObject = buildJsonObject {
+        val targetField = when (mode) {
+            FinalAssemblyMode.NO_AUDIO_MIX -> "assemblyPromptNoAudio"
+            FinalAssemblyMode.WITH_AUDIO_MIX -> "assemblyPromptWithAudio"
+        }
+        val targetDescription = when (mode) {
+            FinalAssemblyMode.NO_AUDIO_MIX -> {
+                "Refined visual-only Final Assembly prompt preserving a clean bottom 22% safe zone and explicitly forbidding generated audio, voiceover, music, or baked-in captions."
+            }
+            FinalAssemblyMode.WITH_AUDIO_MIX -> {
+                "Refined all-in-one AI agent Final Assembly prompt including full-script narration voiceover in the project language, word-highlighted bottom 22% captions, and subtle ambient BGM ducked at ~15-20% volume with a smooth end fade-out."
+            }
+        }
+        put("type", "OBJECT")
+        putJsonObject("properties") {
+            putStringProp("title", "Final assembly step title.")
+            putStringProp("stitchingNotes", "Sequence stitching and continuous background layer instructions.")
+            putStringProp("audioAndCaptionSyncNotes", "Voiceover, ambient BGM ducking (~15-20% volume), smooth end fade-out, and bottom 22% caption sync notes.")
+            putStringProp(targetField, targetDescription)
+        }
+        putJsonArray("required") {
+            add("title")
+            add("stitchingNotes")
+            add("audioAndCaptionSyncNotes")
+            add(targetField)
         }
     }
 
@@ -186,19 +227,33 @@ object PromptSchemaBuilder {
         appendLine("Keep sceneNumber=${scene.sceneNumber} and timeRange=\"${scene.timeRange}\". Preserve the existing prompt style unless asked otherwise. Return the refined ScenePrompt strictly matching the JSON schema.")
     }
 
-    fun buildRefineFinalAssemblyPrompt(project: Project, instruction: String): String = buildString {
+    fun buildRefineFinalAssemblyPrompt(
+        project: Project,
+        mode: FinalAssemblyMode,
+        instruction: String,
+    ): String = buildString {
         val assembly = project.promptPack.finalAssembly
-        appendLine("Refine the Final Assembly Prompt for project \"${project.title}\" (${project.durationSeconds}s, ${project.aspectRatio}, ${project.visualStyle}).")
+        val activePrompt = assembly.promptFor(mode)
+        appendLine("Refine the Final Assembly Prompt (${mode.label}) for project \"${project.title}\" (${project.durationSeconds}s, ${project.aspectRatio}, ${project.visualStyle}, ${project.language}).")
         appendLine("Total Scenes: ${project.promptPack.scenePrompts.size}")
+        appendLine("Selected Mode: ${mode.label}")
         appendLine("User refinement request: $instruction")
         appendLine()
-        appendLine("Current Final Assembly:")
+        appendLine("Current Final Assembly (${mode.label}):")
         appendLine("- Title: ${assembly.title}")
         appendLine("- Stitching: ${assembly.stitchingNotes}")
         appendLine("- Audio & Caption Sync: ${assembly.audioAndCaptionSyncNotes}")
-        appendLine("- Full Assembly Prompt: ${assembly.fullAssemblyPrompt}")
+        appendLine("- Current ${mode.label} Prompt: $activePrompt")
         appendLine()
-        appendLine("Return the refined FinalAssemblyPrompt strictly matching the JSON schema.")
+        when (mode) {
+            FinalAssemblyMode.NO_AUDIO_MIX -> {
+                appendLine("Keep this prompt strictly visual-only: preserve a completely clean bottom 22% caption safe zone and explicitly instruct the target AI NOT to generate audio, voiceover, music, or baked-in text captions.")
+            }
+            FinalAssemblyMode.WITH_AUDIO_MIX -> {
+                appendLine("Keep this prompt all-in-one: include full-script narration voiceover in ${project.language}, word-highlighted captions synced cleanly inside the bottom 22% safe zone, and subtle ambient background music ducked underneath the narration (~15-20% volume) with a smooth end fade-out.")
+            }
+        }
+        appendLine("Return the refined JSON strictly matching the schema.")
     }
 
     private fun kotlinx.serialization.json.JsonObjectBuilder.putStringProp(

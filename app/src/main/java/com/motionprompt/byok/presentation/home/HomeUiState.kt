@@ -2,6 +2,7 @@ package com.motionprompt.byok.presentation.home
 
 import androidx.compose.runtime.Immutable
 import com.motionprompt.byok.domain.model.AspectRatioOption
+import com.motionprompt.byok.domain.model.DailyModelQuotaStatus
 import com.motionprompt.byok.domain.model.DurationOption
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.LanguageOption
@@ -38,6 +39,8 @@ data class CreateProjectFormState(
 data class HomeUiState(
     val projects: List<Project> = emptyList(),
     val projectUsageById: Map<String, ProjectUsageSummary> = emptyMap(),
+    val dailyQuotaStatus: DailyModelQuotaStatus = DailyModelQuotaStatus(),
+    val freeTierOnly: Boolean = true,
     val dailyAlertMessage: String? = null,
     val isLoading: Boolean = true,
     val hasApiKey: Boolean = false,
@@ -58,6 +61,7 @@ sealed interface HomeUiAction {
     data class TargetAiSelected(val option: TargetAiOption) : HomeUiAction
     data object GenerateProject : HomeUiAction
     data object RetryWithFlashLite : HomeUiAction
+    data object SwitchToFlashLite : HomeUiAction
     data class DeleteProject(val projectId: String) : HomeUiAction
     data object ClearError : HomeUiAction
 }

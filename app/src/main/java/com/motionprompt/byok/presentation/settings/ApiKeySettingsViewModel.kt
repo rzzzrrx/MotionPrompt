@@ -39,6 +39,7 @@ class ApiKeySettingsViewModel @Inject constructor(
             maskedKeyPreview = saved.maskedKeyPreview,
             selectedModel = saved.selectedModel,
             thinkingDepth = saved.thinkingDepth,
+            freeTierOnly = saved.freeTierOnly,
             keyInput = draft.keyInput,
             isKeyVisible = draft.isKeyVisible,
             testStatus = draft.testStatus,
@@ -67,6 +68,7 @@ class ApiKeySettingsViewModel @Inject constructor(
             ApiKeySettingsUiAction.ClearKey -> clearKey()
             is ApiKeySettingsUiAction.SelectModel -> selectModel(action.model)
             is ApiKeySettingsUiAction.SelectThinkingDepth -> selectThinkingDepth(action.depth)
+            is ApiKeySettingsUiAction.SetFreeTierOnly -> setFreeTierOnly(action.enabled)
             ApiKeySettingsUiAction.ResetTransientStatus -> {
                 draftState.update { it.copy(testStatus = KeyTestStatus.Idle, isKeyVisible = false) }
             }
@@ -157,6 +159,9 @@ class ApiKeySettingsViewModel @Inject constructor(
     }
 
     private fun selectModel(model: GeminiModel) {
+        if (uiState.value.freeTierOnly && model.requiresPaidTier) {
+            return
+        }
         viewModelScope.launch {
             settingsRepository.selectModel(model)
             draftState.update { it.copy(testStatus = KeyTestStatus.Idle) }
@@ -166,6 +171,12 @@ class ApiKeySettingsViewModel @Inject constructor(
     private fun selectThinkingDepth(depth: ThinkingDepth) {
         viewModelScope.launch {
             settingsRepository.selectThinkingDepth(depth)
+        }
+    }
+
+    private fun setFreeTierOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setFreeTierOnly(enabled)
         }
     }
 }

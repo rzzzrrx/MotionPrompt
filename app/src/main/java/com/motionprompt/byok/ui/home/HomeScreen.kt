@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,13 +54,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.motionprompt.byok.domain.model.Project
 import com.motionprompt.byok.domain.model.ProjectUsageSummary
-import com.motionprompt.byok.domain.usage.QuotaResetInfo
+import com.motionprompt.byok.domain.model.QuotaHealthLevel
 import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import com.motionprompt.byok.presentation.home.HomeUiAction
 import com.motionprompt.byok.presentation.home.HomeUiEvent
 import com.motionprompt.byok.presentation.home.HomeViewModel
 import com.motionprompt.byok.ui.components.ApiKeySettingsSheet
 import com.motionprompt.byok.ui.components.ApiKeyStatusPill
+import com.motionprompt.byok.ui.components.CompactDailyQuotaHeaderCard
 import com.motionprompt.byok.ui.components.CreateProjectSheet
 import com.motionprompt.byok.ui.components.ProjectUsageFooterPill
 import com.motionprompt.byok.ui.components.UsageQuotaSheet
@@ -134,7 +134,12 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Rounded.BarChart,
                             contentDescription = "Usage & Quota",
-                            tint = if (uiState.dailyAlertMessage != null) WarningAmber else TextSecondary,
+                            tint = when {
+                                uiState.dailyQuotaStatus.isAtOrNearLimit -> ErrorRose
+                                uiState.dailyQuotaStatus.healthLevel == QuotaHealthLevel.WARNING ||
+                                    uiState.dailyAlertMessage != null -> WarningAmber
+                                else -> TextSecondary
+                            },
                         )
                     }
                     ApiKeyStatusPill(
@@ -166,10 +171,13 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            QuotaResetHeaderPill(
+            CompactDailyQuotaHeaderCard(
+                quotaStatus = uiState.dailyQuotaStatus,
                 resetInfo = liveResetInfo,
+                freeTierOnly = uiState.freeTierOnly,
                 hasAlert = uiState.dailyAlertMessage != null,
                 onClick = { showUsageSheet = true },
+                onSwitchToFlashLite = { viewModel.onAction(HomeUiAction.SwitchToFlashLite) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
@@ -231,6 +239,7 @@ fun HomeScreen(
                                 ProjectCard(
                                     project = project,
                                     usage = uiState.projectUsageById[project.id],
+                                    showUsdCost = !uiState.freeTierOnly,
                                     onClick = { onOpenProject(project.id) },
                                     onDeleteClick = { pendingDeleteProject = project },
                                 )
@@ -306,6 +315,7 @@ fun HomeScreen(
 private fun ProjectCard(
     project: Project,
     usage: ProjectUsageSummary?,
+    showUsdCost: Boolean,
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -411,49 +421,11 @@ private fun ProjectCard(
             }
 
             if (!project.isSample && usage != null && usage.totalTokens > 0L) {
-                ProjectUsageFooterPill(usage = usage)
+                ProjectUsageFooterPill(
+                    usage = usage,
+                    showUsdCost = showUsdCost,
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun QuotaResetHeaderPill(
-    resetInfo: QuotaResetInfo,
-    hasAlert: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val accent = if (hasAlert) WarningAmber else AccentCyan
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = SurfaceCard,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (hasAlert) WarningAmber.copy(alpha = 0.5f) else BorderSubtle,
-        ),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Schedule,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = "${resetInfo.countdownLabel} • Resets ${resetInfo.localResetTimeText} (Local Time)",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (hasAlert) WarningAmber else TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

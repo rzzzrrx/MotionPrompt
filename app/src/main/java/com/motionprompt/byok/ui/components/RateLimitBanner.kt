@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,7 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.RateLimitReason
 import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import com.motionprompt.byok.presentation.common.RateLimitBannerState
@@ -45,6 +49,7 @@ fun RateLimitBanner(
     state: RateLimitBannerState,
     onRetry: (() -> Unit)? = null,
     onOpenUsage: (() -> Unit)? = null,
+    onSwitchToFlashLite: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var remainingSeconds by remember(state.retryAtEpochMs) {
@@ -73,9 +78,10 @@ fun RateLimitBanner(
         }
     }
 
+    val isDailyLimit = state.reason == RateLimitReason.PER_DAY
     val isSpendLimit = state.reason == RateLimitReason.SPEND_LIMIT
-    val accent = if (isSpendLimit) ErrorRose else WarningAmber
-    val container = if (isSpendLimit) ErrorRoseContainer else WarningAmberContainer
+    val accent = if (isSpendLimit || isDailyLimit) ErrorRose else WarningAmber
+    val container = if (isSpendLimit || isDailyLimit) ErrorRoseContainer else WarningAmberContainer
     val title = when (state.reason) {
         RateLimitReason.PER_MINUTE -> "Per-Minute Rate Limit (429)"
         RateLimitReason.PER_DAY -> "Daily Quota Reached (429)"
@@ -132,7 +138,7 @@ fun RateLimitBanner(
                     }
                     state.retryAtEpochMs != null -> "Ready to retry now"
                     state.reason == RateLimitReason.PER_DAY -> {
-                        "${resetInfo.countdownLabel} • ${resetInfo.localResetTimeText}"
+                        resetInfo.fullCountdownWithLocalTime
                     }
                     else -> null
                 }
@@ -176,6 +182,31 @@ fun RateLimitBanner(
                             Text("Retry")
                         }
                     }
+                }
+            }
+
+            if (isDailyLimit &&
+                onSwitchToFlashLite != null &&
+                state.modelId != GeminiModel.GEMINI_3_5_FLASH_LITE.apiId
+            ) {
+                OutlinedButton(
+                    onClick = onSwitchToFlashLite,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = "Switch to ${GeminiModel.GEMINI_3_5_FLASH_LITE.apiId} (Free)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

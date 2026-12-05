@@ -3,12 +3,17 @@ package com.motionprompt.byok.presentation.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motionprompt.byok.domain.model.CreateProjectRequest
+import com.motionprompt.byok.domain.model.DailyModelQuotaStatus
 import com.motionprompt.byok.domain.model.DomainError
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.ModelQuotaStoreState
 import com.motionprompt.byok.domain.model.ProjectUsageSummary
+import com.motionprompt.byok.domain.model.UsageAlertConfig
+import com.motionprompt.byok.domain.model.UsageLog
 import com.motionprompt.byok.domain.repository.ProjectRepository
 import com.motionprompt.byok.domain.repository.SettingsRepository
 import com.motionprompt.byok.domain.repository.UsageRepository
+import com.motionprompt.byok.domain.usage.DailyQuotaCalculator
 import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import com.motionprompt.byok.presentation.common.toBannerState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,15 +32,23 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import javax.inject.Inject
 
+private data class HomeUsageInputs(
+    val projectUsageById: Map<String, ProjectUsageSummary>,
+    val allLogs: List<UsageLog>,
+    val alertConfig: UsageAlertConfig,
+    val quotaStore: ModelQuotaStoreState,
+)
+
 private data class HomeUsageOverview(
     val projectUsageById: Map<String, ProjectUsageSummary> = emptyMap(),
+    val dailyQuotaStatus: DailyModelQuotaStatus = DailyModelQuotaStatus(),
     val dailyAlertMessage: String? = null,
 )
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val projectRepository: ProjectRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     usageRepository: UsageRepository,
 ) : ViewModel() {
 
@@ -52,29 +65,52 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private val usageOverviewFlow = combine(
+    private val usageInputsFlow = combine(
         usageRepository.observeProjectUsageMap(),
         usageRepository.observeAllUsageLogs(),
         usageRepository.observeAlertConfig(),
+        usageRepository.observeModelQuotaStore(),
+    ) { usageById, allLogs, alertConfig, quotaStore ->
+        HomeUsageInputs(
+            projectUsageById = usageById,
+            allLogs = allLogs,
+            alertConfig = alertConfig,
+            quotaStore = quotaStore,
+        )
+    }
+
+    private val usageOverviewFlow = combine(
+        usageInputsFlow,
+        settingsRepository.observeSettings(),
         clockTickerFlow,
-    ) { usageById, allLogs, alertConfig, nowInstant ->
+    ) { inputs, settings, nowInstant ->
         val startOfDay = UsageTimeUtils.startOfPacificDayMillis(nowInstant)
-        val todayLogs = allLogs.filter { it.timestampMs >= startOfDay }
+        val todayLogs = inputs.allLogs.filter { it.timestampMs >= startOfDay }
         val todayRequests = todayLogs.size
         val todaySpend = todayLogs.sumOf { it.estimatedCostUsd }
 
+        val dailyQuotaStatus = DailyQuotaCalculator.computeForModel(
+            model = settings.selectedModel,
+            allLogs = inputs.allLogs,
+            storeState = inputs.quotaStore,
+            nowInstant = nowInstant,
+        )
+
         val alertParts = mutableListOf<String>()
-        val maxReqs = alertConfig.maxDailyRequests
+        val maxReqs = inputs.alertConfig.maxDailyRequests
         if (maxReqs != null && todayRequests >= maxReqs) {
             alertParts += "$todayRequests/$maxReqs requests today"
         }
-        val maxSpend = alertConfig.maxDailySpendUsd
-        if (maxSpend != null && todaySpend >= maxSpend) {
-            alertParts += "${UsageTimeUtils.formatUsd(todaySpend)}/${UsageTimeUtils.formatUsd(maxSpend)} spend today"
+        if (!settings.freeTierOnly) {
+            val maxSpend = inputs.alertConfig.maxDailySpendUsd
+            if (maxSpend != null && todaySpend >= maxSpend) {
+                alertParts += "${UsageTimeUtils.formatUsd(todaySpend)}/${UsageTimeUtils.formatUsd(maxSpend)} spend today"
+            }
         }
 
         HomeUsageOverview(
-            projectUsageById = usageById,
+            projectUsageById = inputs.projectUsageById,
+            dailyQuotaStatus = dailyQuotaStatus,
             dailyAlertMessage = alertParts.takeIf { it.isNotEmpty() }
                 ?.joinToString(separator = " · ", prefix = "Daily alert reached: "),
         )
@@ -90,6 +126,8 @@ class HomeViewModel @Inject constructor(
         HomeUiState(
             projects = projects,
             projectUsageById = usageOverview.projectUsageById,
+            dailyQuotaStatus = usageOverview.dailyQuotaStatus,
+            freeTierOnly = settings.freeTierOnly,
             dailyAlertMessage = usageOverview.dailyAlertMessage,
             isLoading = !loaded && projects.isEmpty(),
             hasApiKey = settings.hasApiKey,
@@ -168,6 +206,7 @@ class HomeViewModel @Inject constructor(
             }
             HomeUiAction.GenerateProject -> generateProject()
             HomeUiAction.RetryWithFlashLite -> generateProject(modelOverride = GeminiModel.GEMINI_3_5_FLASH_LITE)
+            HomeUiAction.SwitchToFlashLite -> switchToFlashLite()
             is HomeUiAction.DeleteProject -> deleteProject(action.projectId)
             HomeUiAction.ClearError -> {
                 createFormState.update {
@@ -267,6 +306,22 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 },
+            )
+        }
+    }
+
+    private fun switchToFlashLite() {
+        viewModelScope.launch {
+            settingsRepository.selectModel(GeminiModel.GEMINI_3_5_FLASH_LITE)
+            createFormState.update {
+                it.copy(
+                    rateLimitError = null,
+                    errorMessage = null,
+                    serverBusyError = null,
+                )
+            }
+            _uiEvents.emit(
+                HomeUiEvent.ShowMessage("Switched to ${GeminiModel.GEMINI_3_5_FLASH_LITE.apiId} (Free)")
             )
         }
     }

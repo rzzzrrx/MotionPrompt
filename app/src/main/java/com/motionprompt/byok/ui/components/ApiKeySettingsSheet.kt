@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -37,6 +38,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,7 +67,9 @@ import com.motionprompt.byok.ui.theme.ErrorRoseContainer
 import com.motionprompt.byok.ui.theme.SuccessEmerald
 import com.motionprompt.byok.ui.theme.SuccessEmeraldContainer
 import com.motionprompt.byok.ui.theme.SurfaceCard
+import com.motionprompt.byok.ui.theme.SurfaceElevated
 import com.motionprompt.byok.ui.theme.SurfaceLow
+import com.motionprompt.byok.ui.theme.TextMuted
 import com.motionprompt.byok.ui.theme.TextSecondary
 import com.motionprompt.byok.ui.theme.WarningAmber
 import com.motionprompt.byok.ui.theme.WarningAmberContainer
@@ -252,10 +257,86 @@ private fun ApiKeySettingsSheetContent(
                     state = status.banner,
                     onRetry = { onAction(ApiKeySettingsUiAction.TestKey) },
                     onOpenUsage = onOpenUsage,
+                    onSwitchToFlashLite = {
+                        onAction(ApiKeySettingsUiAction.SelectModel(GeminiModel.GEMINI_3_5_FLASH_LITE))
+                    },
                 )
             }
             KeyTestStatus.Idle, KeyTestStatus.Testing -> Unit
         }
+
+        HorizontalDivider(color = BorderSubtle)
+
+        // Free-Tier Safety Mode Toggle (ON by default)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (uiState.freeTierOnly) {
+                SuccessEmeraldContainer.copy(alpha = 0.55f)
+            } else {
+                SurfaceCard
+            },
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (uiState.freeTierOnly) {
+                    SuccessEmerald.copy(alpha = 0.45f)
+                } else {
+                    BorderSubtle
+                },
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Free Tier Only (Rp 0 Mode)",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        if (uiState.freeTierOnly) {
+                            FreeTierBadge()
+                        }
+                        Text(
+                            text = if (uiState.freeTierOnly) {
+                                "Blocks paid-only models and shows Daily Limit % instead of USD spend."
+                            } else {
+                                "Paid billing mode unlocked — paid models enabled and USD spend shown."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.freeTierOnly,
+                        onCheckedChange = { enabled ->
+                            onAction(ApiKeySettingsUiAction.SetFreeTierOnly(enabled))
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = SurfaceLow,
+                            checkedTrackColor = SuccessEmerald,
+                        ),
+                    )
+                }
+            }
+        }
+
+        FreeTierGuaranteeNote()
 
         HorizontalDivider(color = BorderSubtle)
 
@@ -265,20 +346,26 @@ private fun ApiKeySettingsSheetContent(
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "Quick Refine always uses gemini-3.5-flash-lite for fast, low-cost scene edits.",
+                text = "Quick Refine always uses gemini-3.5-flash-lite for fast, high-quota scene edits.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
             )
 
             GeminiModel.entries.forEach { model ->
                 val isSelected = uiState.selectedModel == model
+                val isLockedByFreeTier = uiState.freeTierOnly && model.requiresPaidTier
                 Surface(
                     onClick = { onAction(ApiKeySettingsUiAction.SelectModel(model)) },
+                    enabled = !isLockedByFreeTier,
                     shape = RoundedCornerShape(14.dp),
-                    color = SurfaceCard,
+                    color = if (isLockedByFreeTier) SurfaceElevated.copy(alpha = 0.55f) else SurfaceCard,
                     border = BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) AccentViolet else BorderSubtle,
+                        color = when {
+                            isSelected -> AccentViolet
+                            isLockedByFreeTier -> BorderSubtle.copy(alpha = 0.5f)
+                            else -> BorderSubtle
+                        },
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -287,26 +374,49 @@ private fun ApiKeySettingsSheetContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = { onAction(ApiKeySettingsUiAction.SelectModel(model)) },
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                        if (isLockedByFreeTier) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = "Locked in Free Tier Mode",
+                                tint = TextMuted,
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp)
+                                    .size(20.dp),
+                            )
+                        } else {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { onAction(ApiKeySettingsUiAction.SelectModel(model)) },
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
                                 text = model.displayName,
                                 style = MaterialTheme.typography.titleSmall,
+                                color = if (isLockedByFreeTier) {
+                                    TextMuted
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                             )
                             Text(
-                                text = model.subtitle,
+                                text = if (isLockedByFreeTier) {
+                                    "Paid key required — turn off Free Tier Mode in Settings only if you linked billing."
+                                } else {
+                                    model.subtitle
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
+                                color = if (isLockedByFreeTier) WarningAmber.copy(alpha = 0.85f) else TextSecondary,
                             )
                         }
                     }
                 }
             }
 
-            if (uiState.selectedModel.requiresPaidTier) {
+            if (!uiState.freeTierOnly && uiState.selectedModel.requiresPaidTier) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = WarningAmberContainer,
@@ -325,7 +435,7 @@ private fun ApiKeySettingsSheetContent(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Paid Tier Only: ${uiState.selectedModel.apiId} requires a billing-enabled Gemini API key. Free-tier keys will fail during generation — switch to ${GeminiModel.DEFAULT.apiId} (default) if you're on the free tier.",
+                            text = "Paid Tier Only: ${uiState.selectedModel.apiId} requires a billing-enabled Gemini API key. Turn on Free Tier Only (Rp 0 Mode) or switch to ${GeminiModel.DEFAULT.apiId} if you're on the free tier.",
                             style = MaterialTheme.typography.bodySmall,
                             color = WarningAmber,
                         )

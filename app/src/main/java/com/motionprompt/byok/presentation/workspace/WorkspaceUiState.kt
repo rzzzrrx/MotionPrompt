@@ -27,6 +27,7 @@ data class RefineDialogState(
 data class WorkspaceUiState(
     val project: Project? = null,
     val projectUsage: ProjectUsageSummary? = null,
+    val freeTierOnly: Boolean = true,
     val isLoading: Boolean = true,
     val hasApiKey: Boolean = false,
     val selectedTab: WorkspaceTab = WorkspaceTab.PROMPTS,

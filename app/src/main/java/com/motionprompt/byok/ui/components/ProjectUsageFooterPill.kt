@@ -26,12 +26,14 @@ import com.motionprompt.byok.ui.theme.TextSecondary
 @Composable
 fun ProjectUsageFooterPill(
     usage: ProjectUsageSummary,
+    showUsdCost: Boolean = true,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val label = UsageTimeUtils.formatProjectUsagePill(
         totalTokens = usage.totalTokens,
         estimatedCostUsd = usage.estimatedCostUsd,
+        showUsdCost = showUsdCost,
     )
 
     if (onClick != null) {

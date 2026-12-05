@@ -9,6 +9,7 @@ import com.motionprompt.byok.domain.model.DomainError
 import com.motionprompt.byok.domain.model.FinalAssemblyMode
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.Project
+import com.motionprompt.byok.domain.model.RateLimitReason
 import com.motionprompt.byok.domain.model.RefineTarget
 import com.motionprompt.byok.domain.model.UsageActionType
 import com.motionprompt.byok.domain.repository.ProjectRepository
@@ -107,6 +108,11 @@ class ProjectRepositoryImpl @Inject constructor(
             project
         }.onFailure { error ->
             if (error is CancellationException) throw error
+            if (error is DomainError.RateLimited && error.reason == RateLimitReason.PER_DAY) {
+                runCatching {
+                    usageRepository.markModelExhaustedToday(error.modelId ?: model.apiId)
+                }
+            }
         }
     }
 
@@ -201,6 +207,11 @@ class ProjectRepositoryImpl @Inject constructor(
             updatedProject
         }.onFailure { error ->
             if (error is CancellationException) throw error
+            if (error is DomainError.RateLimited && error.reason == RateLimitReason.PER_DAY) {
+                runCatching {
+                    usageRepository.markModelExhaustedToday(error.modelId ?: GeminiModel.REFINEMENT.apiId)
+                }
+            }
         }
     }
 

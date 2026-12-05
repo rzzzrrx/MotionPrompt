@@ -3,12 +3,16 @@ package com.motionprompt.byok.presentation.usage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.ModelQuotaStoreState
 import com.motionprompt.byok.domain.model.ModelUsageBreakdown
 import com.motionprompt.byok.domain.model.UsageAlertConfig
 import com.motionprompt.byok.domain.model.UsageLog
 import com.motionprompt.byok.domain.model.UsagePeriodSummary
 import com.motionprompt.byok.domain.model.UsageSummaryWindow
+import com.motionprompt.byok.domain.repository.SettingsRepository
 import com.motionprompt.byok.domain.repository.UsageRepository
+import com.motionprompt.byok.domain.repository.UserApiSettings
+import com.motionprompt.byok.domain.usage.DailyQuotaCalculator
 import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -29,13 +33,22 @@ private data class UsageDraftState(
     val selectedWindow: UsageSummaryWindow = UsageSummaryWindow.LAST_30_DAYS,
     val requestAlertInput: String = "",
     val spendAlertInput: String = "",
+    val syncDialog: SyncQuotaDialogState = SyncQuotaDialogState(),
     val statusMessage: String? = null,
     val isStatusError: Boolean = false,
+)
+
+private data class UsageQuotaDataBundle(
+    val allLogs: List<UsageLog>,
+    val alertConfig: UsageAlertConfig,
+    val quotaStore: ModelQuotaStoreState,
+    val settings: UserApiSettings,
 )
 
 @HiltViewModel
 class UsageQuotaViewModel @Inject constructor(
     private val usageRepository: UsageRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val draftState = MutableStateFlow(UsageDraftState())
@@ -59,40 +72,68 @@ class UsageQuotaViewModel @Inject constructor(
         }
     }
 
-    val uiState: StateFlow<UsageQuotaUiState> = combine(
+    private val quotaDataFlow = combine(
         usageRepository.observeAllUsageLogs(),
         usageRepository.observeAlertConfig(),
+        usageRepository.observeModelQuotaStore(),
+        settingsRepository.observeSettings(),
+    ) { allLogs, alertConfig, quotaStore, settings ->
+        UsageQuotaDataBundle(
+            allLogs = allLogs,
+            alertConfig = alertConfig,
+            quotaStore = quotaStore,
+            settings = settings,
+        )
+    }
+
+    val uiState: StateFlow<UsageQuotaUiState> = combine(
+        quotaDataFlow,
         draftState,
         clockTickerFlow,
-    ) { allLogs, alertConfig, draft, nowMs ->
+    ) { bundle, draft, nowMs ->
         val nowInstant = Instant.ofEpochMilli(nowMs)
         val startOfPacificDay = UsageTimeUtils.startOfPacificDayMillis(nowInstant)
-        val todayLogs = allLogs.filter { it.timestampMs >= startOfPacificDay }
+        val todayLogs = bundle.allLogs.filter { it.timestampMs >= startOfPacificDay }
         val todaySummary = todayLogs.toPeriodSummary()
+
+        val dailyQuotaStatus = DailyQuotaCalculator.computeForModel(
+            model = bundle.settings.selectedModel,
+            allLogs = bundle.allLogs,
+            storeState = bundle.quotaStore,
+            nowInstant = nowInstant,
+        )
 
         val windowLogs = when (draft.selectedWindow) {
             UsageSummaryWindow.LAST_30_DAYS -> {
                 val cutoff = UsageTimeUtils.thirtyDaysAgoMillis(nowMs)
-                allLogs.filter { it.timestampMs >= cutoff }
+                bundle.allLogs.filter { it.timestampMs >= cutoff }
             }
-            UsageSummaryWindow.ALL_TIME -> allLogs
+            UsageSummaryWindow.ALL_TIME -> bundle.allLogs
         }
 
-        val triggeredAlerts = buildTriggeredAlerts(todaySummary, alertConfig)
+        val triggeredAlerts = buildTriggeredAlerts(
+            today = todaySummary,
+            config = bundle.alertConfig,
+            freeTierOnly = bundle.settings.freeTierOnly,
+        )
 
         UsageQuotaUiState(
+            freeTierOnly = bundle.settings.freeTierOnly,
+            selectedModel = bundle.settings.selectedModel,
+            dailyQuotaStatus = dailyQuotaStatus,
             todaySummary = todaySummary,
             quotaResetInfo = UsageTimeUtils.computeQuotaResetInfo(nowInstant),
             selectedWindow = draft.selectedWindow,
             windowSummary = windowLogs.toPeriodSummary(),
             modelBreakdowns = buildModelBreakdowns(windowLogs),
-            alertConfig = alertConfig,
+            alertConfig = bundle.alertConfig,
             requestAlertInput = draft.requestAlertInput,
             spendAlertInput = draft.spendAlertInput,
             alertTriggeredMessages = triggeredAlerts,
+            syncDialog = draft.syncDialog,
             statusMessage = draft.statusMessage,
             isStatusError = draft.isStatusError,
-            hasAnyLogs = allLogs.isNotEmpty(),
+            hasAnyLogs = bundle.allLogs.isNotEmpty(),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -127,9 +168,178 @@ class UsageQuotaViewModel @Inject constructor(
             }
             UsageQuotaUiAction.SaveAlerts -> saveAlerts()
             UsageQuotaUiAction.ClearAlerts -> clearAlerts()
+            UsageQuotaUiAction.OpenSyncDialog -> openSyncDialog()
+            UsageQuotaUiAction.DismissSyncDialog -> {
+                draftState.update { it.copy(syncDialog = SyncQuotaDialogState(isOpen = false)) }
+            }
+            is UsageQuotaUiAction.SyncRequestsUsedChanged -> {
+                val filtered = action.value.filter { it.isDigit() }.take(7)
+                draftState.update {
+                    it.copy(
+                        syncDialog = it.syncDialog.copy(
+                            requestsUsedInput = filtered,
+                            errorMessage = null,
+                        )
+                    )
+                }
+            }
+            is UsageQuotaUiAction.SyncDailyRequestCapChanged -> {
+                val filtered = action.value.filter { it.isDigit() }.take(7)
+                draftState.update {
+                    it.copy(
+                        syncDialog = it.syncDialog.copy(
+                            dailyRequestCapInput = filtered,
+                            errorMessage = null,
+                        )
+                    )
+                }
+            }
+            is UsageQuotaUiAction.SyncTokensUsedChanged -> {
+                val filtered = action.value.filter { it.isDigit() }.take(11)
+                draftState.update {
+                    it.copy(
+                        syncDialog = it.syncDialog.copy(
+                            tokensUsedInput = filtered,
+                            errorMessage = null,
+                        )
+                    )
+                }
+            }
+            is UsageQuotaUiAction.SyncDailyTokenCapChanged -> {
+                val filtered = action.value.filter { it.isDigit() }.take(11)
+                draftState.update {
+                    it.copy(
+                        syncDialog = it.syncDialog.copy(
+                            dailyTokenCapInput = filtered,
+                            errorMessage = null,
+                        )
+                    )
+                }
+            }
+            UsageQuotaUiAction.SaveSyncQuota -> saveSyncQuota()
+            UsageQuotaUiAction.SwitchToFlashLite -> switchToFlashLite()
             UsageQuotaUiAction.ClearHistory -> clearHistory()
             UsageQuotaUiAction.ClearStatusMessage -> {
                 draftState.update { it.copy(statusMessage = null, isStatusError = false) }
+            }
+        }
+    }
+
+    private fun openSyncDialog() {
+        val status = uiState.value.dailyQuotaStatus
+        draftState.update {
+            it.copy(
+                syncDialog = SyncQuotaDialogState(
+                    isOpen = true,
+                    model = status.model,
+                    requestsUsedInput = status.effectiveRequestsToday.toString(),
+                    dailyRequestCapInput = status.dailyRequestCap.toString(),
+                    tokensUsedInput = if (status.effectiveTokensToday > 0L) {
+                        status.effectiveTokensToday.toString()
+                    } else {
+                        ""
+                    },
+                    dailyTokenCapInput = status.dailyTokenCap.toString(),
+                    errorMessage = null,
+                ),
+                statusMessage = null,
+                isStatusError = false,
+            )
+        }
+    }
+
+    private fun saveSyncQuota() {
+        val dialog = draftState.value.syncDialog
+        val currentStatus = uiState.value.dailyQuotaStatus
+
+        val reqUsed = dialog.requestsUsedInput.trim().toIntOrNull()
+        if (reqUsed == null || reqUsed < 0) {
+            draftState.update {
+                it.copy(
+                    syncDialog = it.syncDialog.copy(
+                        errorMessage = "Enter a valid number for Requests Used Today (0 or higher)."
+                    )
+                )
+            }
+            return
+        }
+
+        val reqCap = dialog.dailyRequestCapInput.trim().toIntOrNull()
+        if (reqCap == null || reqCap <= 0) {
+            draftState.update {
+                it.copy(
+                    syncDialog = it.syncDialog.copy(
+                        errorMessage = "Enter a positive number for Daily Request Limit."
+                    )
+                )
+            }
+            return
+        }
+
+        val tokUsedText = dialog.tokensUsedInput.trim()
+        val tokUsed = if (tokUsedText.isEmpty()) {
+            null
+        } else {
+            val parsed = tokUsedText.toLongOrNull()
+            if (parsed == null || parsed < 0L) {
+                draftState.update {
+                    it.copy(
+                        syncDialog = it.syncDialog.copy(
+                            errorMessage = "Enter a valid number for Tokens Used Today."
+                        )
+                    )
+                }
+                return
+            }
+            parsed
+        }
+
+        val tokCapText = dialog.dailyTokenCapInput.trim()
+        val tokCap = if (tokCapText.isEmpty()) {
+            null
+        } else {
+            val parsed = tokCapText.toLongOrNull()
+            if (parsed == null || parsed <= 0L) {
+                draftState.update {
+                    it.copy(
+                        syncDialog = it.syncDialog.copy(
+                            errorMessage = "Enter a positive number for Daily Token Limit."
+                        )
+                    )
+                }
+                return
+            }
+            parsed
+        }
+
+        viewModelScope.launch {
+            usageRepository.saveManualQuotaSync(
+                modelId = dialog.model.apiId,
+                requestsUsedToday = reqUsed,
+                dailyRequestCap = reqCap,
+                tokensUsedToday = tokUsed,
+                dailyTokenCap = tokCap,
+                localRequestsToday = currentStatus.localRequestsToday,
+                localTokensToday = currentStatus.localTokensToday,
+            )
+            draftState.update {
+                it.copy(
+                    syncDialog = SyncQuotaDialogState(isOpen = false),
+                    statusMessage = "Synced ${dialog.model.apiId} daily quota with AI Studio.",
+                    isStatusError = false,
+                )
+            }
+        }
+    }
+
+    private fun switchToFlashLite() {
+        viewModelScope.launch {
+            settingsRepository.selectModel(GeminiModel.GEMINI_3_5_FLASH_LITE)
+            draftState.update {
+                it.copy(
+                    statusMessage = "Switched model to ${GeminiModel.GEMINI_3_5_FLASH_LITE.apiId} (Free).",
+                    isStatusError = false,
+                )
             }
         }
     }
@@ -155,7 +365,9 @@ class UsageQuotaViewModel @Inject constructor(
             value
         }
 
-        val parsedSpend = if (spendText.isEmpty()) {
+        val parsedSpend = if (uiState.value.freeTierOnly) {
+            uiState.value.alertConfig.maxDailySpendUsd
+        } else if (spendText.isEmpty()) {
             null
         } else {
             val value = spendText.toDoubleOrNull()
@@ -242,8 +454,9 @@ class UsageQuotaViewModel @Inject constructor(
         val grouped = logs.groupBy { it.modelId }
         val orderedModelIds = linkedSetOf(
             GeminiModel.GEMINI_4_HYDROGEN.apiId,
-            GeminiModel.GEMINI_4_NEON.apiId,
+            GeminiModel.GEMINI_3_8_FLASH.apiId,
             GeminiModel.GEMINI_3_5_FLASH_LITE.apiId,
+            GeminiModel.GEMINI_4_NEON.apiId,
         )
         orderedModelIds.addAll(grouped.keys)
 
@@ -261,15 +474,18 @@ class UsageQuotaViewModel @Inject constructor(
     private fun buildTriggeredAlerts(
         today: UsagePeriodSummary,
         config: UsageAlertConfig,
+        freeTierOnly: Boolean,
     ): List<String> {
         val alerts = mutableListOf<String>()
         val maxReqs = config.maxDailyRequests
         if (maxReqs != null && today.requestCount >= maxReqs) {
             alerts += "Daily requests (${today.requestCount}) reached your $maxReqs/day alert."
         }
-        val maxSpend = config.maxDailySpendUsd
-        if (maxSpend != null && today.estimatedCostUsd >= maxSpend) {
-            alerts += "Today's spend (${UsageTimeUtils.formatUsd(today.estimatedCostUsd)}) reached your ${UsageTimeUtils.formatUsd(maxSpend)}/day alert."
+        if (!freeTierOnly) {
+            val maxSpend = config.maxDailySpendUsd
+            if (maxSpend != null && today.estimatedCostUsd >= maxSpend) {
+                alerts += "Today's spend (${UsageTimeUtils.formatUsd(today.estimatedCostUsd)}) reached your ${UsageTimeUtils.formatUsd(maxSpend)}/day alert."
+            }
         }
         return alerts
     }

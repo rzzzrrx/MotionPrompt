@@ -269,6 +269,7 @@ fun CreateProjectSheet(
                         }
                     },
                     onOpenUsage = onOpenUsage,
+                    onSwitchToFlashLite = { onAction(HomeUiAction.SwitchToFlashLite) },
                 )
             } else if (form.serverBusyError != null) {
                 Surface(

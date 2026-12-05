@@ -13,10 +13,14 @@ data class QuotaResetInfo(
     val remainingHours: Long,
     val remainingMinutes: Long,
     val localResetTimeText: String,
+    val localClockText: String,
     val resetInstantEpochMs: Long,
 ) {
     val countdownLabel: String
         get() = "Limit resets in ${remainingHours}h ${remainingMinutes}m"
+
+    val fullCountdownWithLocalTime: String
+        get() = "Limit resets in ${remainingHours}h ${remainingMinutes}m ($localClockText Local Time)"
 
     val localResetClause: String
         get() = "Resets $localResetTimeText (Local Time)"
@@ -42,6 +46,9 @@ object UsageTimeUtils {
 
     fun startOfPacificDayMillis(nowMillis: Long): Long =
         startOfPacificDayMillis(Instant.ofEpochMilli(nowMillis))
+
+    fun pacificDateKey(now: Instant = Instant.now()): String =
+        now.atZone(PACIFIC_ZONE).toLocalDate().toString()
 
     fun nextPacificMidnightInstant(now: Instant = Instant.now()): Instant {
         val pacificNow = now.atZone(PACIFIC_ZONE)
@@ -77,6 +84,7 @@ object UsageTimeUtils {
             remainingHours = hours,
             remainingMinutes = minutes,
             localResetTimeText = dayLabel,
+            localClockText = formattedClock,
             resetInstantEpochMs = targetReset.toEpochMilli(),
         )
     }
@@ -89,6 +97,28 @@ object UsageTimeUtils {
 
     fun formatTokens(tokens: Int): String = formatTokens(tokens.toLong())
 
+    fun formatCompactTokens(tokens: Long): String {
+        val safe = tokens.coerceAtLeast(0L)
+        return when {
+            safe >= 1_000_000L -> {
+                if (safe % 1_000_000L == 0L) {
+                    "${safe / 1_000_000L}M"
+                } else {
+                    String.format(Locale.US, "%.1fM", safe / 1_000_000.0)
+                }
+            }
+            safe >= 10_000L -> "${safe / 1_000L}k"
+            safe >= 1_000L -> {
+                if (safe % 1_000L == 0L) {
+                    "${safe / 1_000L}k"
+                } else {
+                    String.format(Locale.US, "%.1fk", safe / 1_000.0)
+                }
+            }
+            else -> safe.toString()
+        }
+    }
+
     fun formatUsd(costUsd: Double, approximate: Boolean = false): String {
         val safeCost = costUsd.coerceAtLeast(0.0)
         val prefix = if (approximate) "~$" else "$"
@@ -99,10 +129,18 @@ object UsageTimeUtils {
         }
     }
 
-    fun formatProjectUsagePill(totalTokens: Long, estimatedCostUsd: Double): String {
+    fun formatProjectUsagePill(
+        totalTokens: Long,
+        estimatedCostUsd: Double,
+        showUsdCost: Boolean = true,
+    ): String {
         val tokensLabel = formatTokens(totalTokens)
-        val costLabel = formatUsd(estimatedCostUsd, approximate = true)
-        return "$tokensLabel tokens • $costLabel"
+        return if (showUsdCost) {
+            val costLabel = formatUsd(estimatedCostUsd, approximate = true)
+            "$tokensLabel tokens • $costLabel"
+        } else {
+            "$tokensLabel tokens • Free ($0)"
+        }
     }
 
     fun formatCountdownSeconds(remainingSeconds: Int): String {

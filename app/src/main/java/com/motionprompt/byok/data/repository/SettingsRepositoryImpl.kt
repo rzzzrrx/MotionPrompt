@@ -44,6 +44,10 @@ class SettingsRepositoryImpl @Inject constructor(
         secureSettingsDataStore.selectThinkingDepth(depth)
     }
 
+    override suspend fun setFreeTierOnly(enabled: Boolean) {
+        secureSettingsDataStore.setFreeTierOnly(enabled)
+    }
+
     override suspend fun testApiKey(candidateKey: String): Result<String> {
         val cleanKey = candidateKey.filterNot { it.isWhitespace() }
         if (cleanKey.isEmpty()) {

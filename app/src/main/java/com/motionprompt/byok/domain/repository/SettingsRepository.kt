@@ -9,6 +9,7 @@ data class UserApiSettings(
     val maskedKeyPreview: String,
     val selectedModel: GeminiModel,
     val thinkingDepth: ThinkingDepth = ThinkingDepth.DEFAULT,
+    val freeTierOnly: Boolean = true,
 )
 
 interface SettingsRepository {
@@ -20,5 +21,6 @@ interface SettingsRepository {
     suspend fun clearApiKey()
     suspend fun selectModel(model: GeminiModel)
     suspend fun selectThinkingDepth(depth: ThinkingDepth)
+    suspend fun setFreeTierOnly(enabled: Boolean)
     suspend fun testApiKey(candidateKey: String): Result<String>
 }

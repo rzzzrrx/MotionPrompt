@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,11 +60,11 @@ import com.motionprompt.byok.domain.model.UsageSummaryWindow
 import com.motionprompt.byok.domain.usage.QuotaResetInfo
 import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import kotlinx.coroutines.delay
+import com.motionprompt.byok.presentation.usage.SyncQuotaDialogState
 import com.motionprompt.byok.presentation.usage.UsageQuotaUiAction
 import com.motionprompt.byok.presentation.usage.UsageQuotaUiState
 import com.motionprompt.byok.presentation.usage.UsageQuotaViewModel
 import com.motionprompt.byok.ui.theme.AccentCyan
-import com.motionprompt.byok.ui.theme.AccentCyanContainer
 import com.motionprompt.byok.ui.theme.AccentViolet
 import com.motionprompt.byok.ui.theme.BorderSubtle
 import com.motionprompt.byok.ui.theme.ErrorRose
@@ -79,7 +79,7 @@ import com.motionprompt.byok.ui.theme.TextSecondary
 import com.motionprompt.byok.ui.theme.WarningAmber
 import com.motionprompt.byok.ui.theme.WarningAmberContainer
 
-private const val AI_STUDIO_USAGE_URL = "https://aistudio.google.com/usage"
+private const val AI_STUDIO_RATE_LIMITS_URL = "https://aistudio.google.com/rate-limit"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,9 +113,22 @@ fun UsageQuotaSheet(
             liveResetInfo = liveResetInfo,
             onAction = viewModel::onAction,
             onRequestClearHistory = { showClearConfirm = true },
-            onOpenAiStudioUsage = {
+            onOpenAiStudioRateLimits = {
                 runCatching {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AI_STUDIO_USAGE_URL))
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AI_STUDIO_RATE_LIMITS_URL))
+                    context.startActivity(intent)
+                }
+            },
+        )
+    }
+
+    if (uiState.syncDialog.isOpen) {
+        SyncQuotaDialog(
+            state = uiState.syncDialog,
+            onAction = viewModel::onAction,
+            onOpenAiStudioRateLimits = {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AI_STUDIO_RATE_LIMITS_URL))
                     context.startActivity(intent)
                 }
             },
@@ -159,7 +172,7 @@ private fun UsageQuotaSheetContent(
     liveResetInfo: QuotaResetInfo,
     onAction: (UsageQuotaUiAction) -> Unit,
     onRequestClearHistory: () -> Unit,
-    onOpenAiStudioUsage: () -> Unit,
+    onOpenAiStudioRateLimits: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -171,76 +184,77 @@ private fun UsageQuotaSheetContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.BarChart,
-                contentDescription = null,
-                tint = AccentViolet,
-            )
-            Column {
-                Text(
-                    text = "Usage & Quota",
-                    style = MaterialTheme.typography.titleLarge,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BarChart,
+                    contentDescription = null,
+                    tint = AccentViolet,
                 )
-                Text(
-                    text = "On-device token counts & estimated Gemini API spend",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                )
+                Column {
+                    Text(
+                        text = "Usage & Quota",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = if (uiState.freeTierOnly) {
+                            "Daily Free-Tier quota tracker & AI Studio sync"
+                        } else {
+                            "On-device daily quota & estimated Gemini API spend"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+            }
+            if (uiState.freeTierOnly) {
+                FreeTierBadge()
             }
         }
 
-        // Prominent Live Reset Countdown Card
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = AccentCyanContainer,
-            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        // Expanded Daily Quota Percentage Progress Bar + Sync Quota + Reset Countdown
+        ExpandedDailyQuotaCard(
+            quotaStatus = uiState.dailyQuotaStatus,
+            resetInfo = liveResetInfo,
+            freeTierOnly = uiState.freeTierOnly,
+            onOpenSyncDialog = { onAction(UsageQuotaUiAction.OpenSyncDialog) },
+            onSwitchToFlashLite = { onAction(UsageQuotaUiAction.SwitchToFlashLite) },
+        )
+
+        if (uiState.statusMessage != null) {
+            val fg = if (uiState.isStatusError) ErrorRose else SuccessEmerald
+            val bg = if (uiState.isStatusError) ErrorRoseContainer else SuccessEmeraldContainer
+            val icon = if (uiState.isStatusError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = bg,
+                border = BorderStroke(1.dp, fg.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Schedule,
-                            contentDescription = null,
-                            tint = AccentCyan,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = liveResetInfo.countdownLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = AccentCyan,
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = SurfaceCard.copy(alpha = 0.75f),
-                    ) {
-                        Text(
-                            text = "00:00 PT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AccentCyan,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = fg,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = uiState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = fg,
+                    )
                 }
-                Text(
-                    text = liveResetInfo.localResetClause,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AccentCyan.copy(alpha = 0.88f),
-                )
             }
         }
 
@@ -262,15 +276,29 @@ private fun UsageQuotaSheetContent(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "Today's Usage",
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Today's Usage",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (uiState.freeTierOnly) {
+                        FreeTierBadge()
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    MetricTile(
+                        label = "Daily Limit",
+                        value = "${uiState.dailyQuotaStatus.percentUsed}%",
+                        modifier = Modifier.weight(1f),
+                    )
                     MetricTile(
                         label = "Requests",
                         value = uiState.todaySummary.requestCount.toString(),
@@ -278,14 +306,16 @@ private fun UsageQuotaSheetContent(
                     )
                     MetricTile(
                         label = "Tokens",
-                        value = UsageTimeUtils.formatTokens(uiState.todaySummary.totalTokens),
+                        value = UsageTimeUtils.formatCompactTokens(uiState.todaySummary.totalTokens),
                         modifier = Modifier.weight(1f),
                     )
-                    MetricTile(
-                        label = "Est. Spend",
-                        value = UsageTimeUtils.formatUsd(uiState.todaySummary.estimatedCostUsd),
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (!uiState.freeTierOnly) {
+                        MetricTile(
+                            label = "Est. Spend",
+                            value = UsageTimeUtils.formatUsd(uiState.todaySummary.estimatedCostUsd),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
                 if (uiState.alertTriggeredMessages.isNotEmpty()) {
@@ -365,18 +395,29 @@ private fun UsageQuotaSheetContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                     )
-                    Text(
-                        text = UsageTimeUtils.formatUsd(uiState.windowSummary.estimatedCostUsd),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = AccentViolet,
-                    )
+                    if (!uiState.freeTierOnly) {
+                        Text(
+                            text = UsageTimeUtils.formatUsd(uiState.windowSummary.estimatedCostUsd),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = AccentViolet,
+                        )
+                    } else {
+                        Text(
+                            text = "$0 • Free",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SuccessEmerald,
+                        )
+                    }
                 }
 
                 HorizontalDivider(color = BorderSubtle.copy(alpha = 0.7f))
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     uiState.modelBreakdowns.forEach { item ->
-                        ModelBreakdownRow(item = item)
+                        ModelBreakdownRow(
+                            item = item,
+                            showUsdCost = !uiState.freeTierOnly,
+                        )
                     }
                 }
             }
@@ -409,7 +450,11 @@ private fun UsageQuotaSheetContent(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            text = "Get an in-app warning after your daily request or USD cap.",
+                            text = if (uiState.freeTierOnly) {
+                                "Get an in-app warning after your daily request count."
+                            } else {
+                                "Get an in-app warning after your daily request or USD cap."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -429,15 +474,17 @@ private fun UsageQuotaSheetContent(
                         placeholder = { Text("20") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
-                    OutlinedTextField(
-                        value = uiState.spendAlertInput,
-                        onValueChange = { onAction(UsageQuotaUiAction.SpendAlertInputChanged(it)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text("Spend / day ($)") },
-                        placeholder = { Text("1.00") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    )
+                    if (!uiState.freeTierOnly) {
+                        OutlinedTextField(
+                            value = uiState.spendAlertInput,
+                            onValueChange = { onAction(UsageQuotaUiAction.SpendAlertInputChanged(it)) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("Spend / day ($)") },
+                            placeholder = { Text("1.00") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                    }
                 }
 
                 Row(
@@ -448,7 +495,7 @@ private fun UsageQuotaSheetContent(
                         onClick = { onAction(UsageQuotaUiAction.ClearAlerts) },
                         enabled = uiState.alertConfig.isEnabled ||
                             uiState.requestAlertInput.isNotBlank() ||
-                            uiState.spendAlertInput.isNotBlank(),
+                            (!uiState.freeTierOnly && uiState.spendAlertInput.isNotBlank()),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text("Clear Alerts")
@@ -460,42 +507,12 @@ private fun UsageQuotaSheetContent(
                         Text("Save Alerts")
                     }
                 }
-
-                if (uiState.statusMessage != null) {
-                    val fg = if (uiState.isStatusError) ErrorRose else SuccessEmerald
-                    val bg = if (uiState.isStatusError) ErrorRoseContainer else SuccessEmeraldContainer
-                    val icon = if (uiState.isStatusError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = bg,
-                        border = BorderStroke(1.dp, fg.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = fg,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = uiState.statusMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = fg,
-                            )
-                        }
-                    }
-                }
             }
         }
 
-        // One-Tap External Link to Official AI Studio Usage
+        // One-Tap External Link to Official AI Studio Rate Limits
         OutlinedButton(
-            onClick = onOpenAiStudioUsage,
+            onClick = onOpenAiStudioRateLimits,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp),
@@ -510,10 +527,13 @@ private fun UsageQuotaSheetContent(
             )
             Spacer(modifier = Modifier.size(8.dp))
             Text(
-                text = "Check Live Quota in AI Studio",
+                text = "Open AI Studio Rate Limits",
                 color = AccentCyan,
             )
         }
+
+        // Free-Tier Guarantee Reassuring Note
+        FreeTierGuaranteeNote()
 
         // Transparent note + Clear History
         Surface(
@@ -534,7 +554,7 @@ private fun UsageQuotaSheetContent(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "Tracks usage from this app only. Gemini API does not expose account-wide remaining quota via API key.",
+                    text = "Tracks usage from this app plus any AI Studio baseline you sync for today. Manual sync resets automatically at 00:00 America/Los_Angeles.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
@@ -547,7 +567,7 @@ private fun UsageQuotaSheetContent(
         ) {
             TextButton(
                 onClick = onRequestClearHistory,
-                enabled = uiState.hasAnyLogs,
+                enabled = uiState.hasAnyLogs || uiState.dailyQuotaStatus.isManuallySyncedToday || uiState.dailyQuotaStatus.isExhaustedBy429Today,
                 colors = ButtonDefaults.textButtonColors(contentColor = ErrorRose),
             ) {
                 Icon(
@@ -560,6 +580,133 @@ private fun UsageQuotaSheetContent(
             }
         }
     }
+}
+
+@Composable
+private fun SyncQuotaDialog(
+    state: SyncQuotaDialogState,
+    onAction: (UsageQuotaUiAction) -> Unit,
+    onOpenAiStudioRateLimits: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { onAction(UsageQuotaUiAction.DismissSyncDialog) },
+        containerColor = SurfaceCard,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Sync,
+                contentDescription = null,
+                tint = AccentCyan,
+            )
+        },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Sync with AI Studio",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = state.model.apiId,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentCyan,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Google doesn't allow API keys to read live quota automatically. Check your exact numbers in AI Studio, then enter them below to sync your bar.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+
+                OutlinedButton(
+                    onClick = onOpenAiStudioRateLimits,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.55f)),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = AccentCyan,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = "Open AI Studio Rate Limits",
+                        color = AccentCyan,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = state.requestsUsedInput,
+                    onValueChange = { onAction(UsageQuotaUiAction.SyncRequestsUsedChanged(it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Requests Used Today") },
+                    placeholder = { Text("e.g. 6") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+
+                OutlinedTextField(
+                    value = state.dailyRequestCapInput,
+                    onValueChange = { onAction(UsageQuotaUiAction.SyncDailyRequestCapChanged(it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Daily Request Limit") },
+                    placeholder = { Text(state.model.defaultDailyRequestCap.toString()) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+
+                OutlinedTextField(
+                    value = state.tokensUsedInput,
+                    onValueChange = { onAction(UsageQuotaUiAction.SyncTokensUsedChanged(it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Tokens Used Today (Optional)") },
+                    placeholder = { Text("e.g. 48000") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+
+                OutlinedTextField(
+                    value = state.dailyTokenCapInput,
+                    onValueChange = { onAction(UsageQuotaUiAction.SyncDailyTokenCapChanged(it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Daily Token Limit (Optional)") },
+                    placeholder = { Text(state.model.defaultDailyTokenCap.toString()) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+
+                if (state.errorMessage != null) {
+                    Text(
+                        text = state.errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ErrorRose,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onAction(UsageQuotaUiAction.SaveSyncQuota) },
+            ) {
+                Text("Save Sync")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { onAction(UsageQuotaUiAction.DismissSyncDialog) },
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable
@@ -597,6 +744,7 @@ private fun MetricTile(
 @Composable
 private fun ModelBreakdownRow(
     item: ModelUsageBreakdown,
+    showUsdCost: Boolean,
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -626,11 +774,19 @@ private fun ModelBreakdownRow(
                     color = TextSecondary,
                 )
             }
-            Text(
-                text = UsageTimeUtils.formatUsd(item.estimatedCostUsd),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (item.estimatedCostUsd > 0.0) AccentCyan else TextMuted,
-            )
+            if (showUsdCost) {
+                Text(
+                    text = UsageTimeUtils.formatUsd(item.estimatedCostUsd),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (item.estimatedCostUsd > 0.0) AccentCyan else TextMuted,
+                )
+            } else {
+                Text(
+                    text = "$0",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SuccessEmerald,
+                )
+            }
         }
     }
 }

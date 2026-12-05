@@ -77,6 +77,7 @@ import kotlinx.coroutines.delay
 fun PromptsTab(
     project: Project,
     projectUsage: ProjectUsageSummary? = null,
+    showUsdCost: Boolean = false,
     selectedAssemblyMode: FinalAssemblyMode = FinalAssemblyMode.NO_AUDIO_MIX,
     onSelectAssemblyMode: (FinalAssemblyMode) -> Unit = {},
     onUsageClick: (() -> Unit)? = null,
@@ -158,6 +159,7 @@ fun PromptsTab(
                 ) {
                     ProjectUsageFooterPill(
                         usage = projectUsage,
+                        showUsdCost = showUsdCost,
                         onClick = onUsageClick,
                     )
                 }

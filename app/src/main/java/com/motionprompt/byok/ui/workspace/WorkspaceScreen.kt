@@ -190,6 +190,7 @@ fun WorkspaceScreen(
                         PromptsTab(
                             project = project,
                             projectUsage = uiState.projectUsage,
+                            showUsdCost = !uiState.freeTierOnly,
                             selectedAssemblyMode = uiState.selectedAssemblyMode,
                             onSelectAssemblyMode = { mode ->
                                 viewModel.onAction(WorkspaceUiAction.SelectFinalAssemblyMode(mode))

@@ -20,6 +20,7 @@ data class ApiKeySettingsUiState(
     val maskedKeyPreview: String = "",
     val selectedModel: GeminiModel = GeminiModel.DEFAULT,
     val thinkingDepth: ThinkingDepth = ThinkingDepth.DEFAULT,
+    val freeTierOnly: Boolean = true,
     val keyInput: String = "",
     val isKeyVisible: Boolean = false,
     val testStatus: KeyTestStatus = KeyTestStatus.Idle,
@@ -34,5 +35,6 @@ sealed interface ApiKeySettingsUiAction {
     data object ClearKey : ApiKeySettingsUiAction
     data class SelectModel(val model: GeminiModel) : ApiKeySettingsUiAction
     data class SelectThinkingDepth(val depth: ThinkingDepth) : ApiKeySettingsUiAction
+    data class SetFreeTierOnly(val enabled: Boolean) : ApiKeySettingsUiAction
     data object ResetTransientStatus : ApiKeySettingsUiAction
 }

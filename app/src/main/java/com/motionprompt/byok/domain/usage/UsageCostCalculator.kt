@@ -18,6 +18,10 @@ object UsageCostCalculator {
             inputUsdPerMillion = 1.50,
             outputUsdPerMillion = 7.50,
         ),
+        GeminiModel.GEMINI_3_8_FLASH.apiId to ModelPricing(
+            inputUsdPerMillion = 0.75,
+            outputUsdPerMillion = 3.75,
+        ),
         GeminiModel.GEMINI_3_5_FLASH_LITE.apiId to ModelPricing(
             inputUsdPerMillion = 0.30,
             outputUsdPerMillion = 2.50,

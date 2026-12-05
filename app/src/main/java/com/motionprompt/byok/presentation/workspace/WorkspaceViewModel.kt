@@ -59,6 +59,7 @@ class WorkspaceViewModel @Inject constructor(
         WorkspaceUiState(
             project = project,
             projectUsage = projectUsage,
+            freeTierOnly = settings.freeTierOnly,
             isLoading = project == null,
             hasApiKey = settings.hasApiKey,
             selectedTab = tab,

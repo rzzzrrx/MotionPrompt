@@ -36,18 +36,31 @@ enum class GeminiModel(
     val requiresPaidTier: Boolean = false,
     val omitSamplingOverrides: Boolean = false,
     val supportsThinkingLevel: Boolean = false,
+    val defaultDailyRequestCap: Int = 25,
+    val defaultDailyTokenCap: Long = 250_000L,
 ) {
     GEMINI_4_HYDROGEN(
         apiId = "gemini-4-hydrogen",
         displayName = "gemini-4-hydrogen",
-        subtitle = "Default · Best quality for free & paid tiers",
+        subtitle = "Best Free Quality · Default for free & paid tiers",
         omitSamplingOverrides = true,
         supportsThinkingLevel = true,
+        defaultDailyRequestCap = 25,
+        defaultDailyTokenCap = 250_000L,
+    ),
+    GEMINI_3_8_FLASH(
+        apiId = "gemini-3.8-flash",
+        displayName = "gemini-3.8-flash",
+        subtitle = "Balanced Free · Fast & capable everyday model",
+        defaultDailyRequestCap = 50,
+        defaultDailyTokenCap = 500_000L,
     ),
     GEMINI_3_5_FLASH_LITE(
         apiId = "gemini-3.5-flash-lite",
         displayName = "gemini-3.5-flash-lite",
-        subtitle = "Fast & Cheap · Great for rapid iteration",
+        subtitle = "Highest Free Quota / Fast · Great for rapid iteration",
+        defaultDailyRequestCap = 200,
+        defaultDailyTokenCap = 1_000_000L,
     ),
     GEMINI_4_NEON(
         apiId = "gemini-4-neon",
@@ -56,6 +69,8 @@ enum class GeminiModel(
         requiresPaidTier = true,
         omitSamplingOverrides = true,
         supportsThinkingLevel = true,
+        defaultDailyRequestCap = 100,
+        defaultDailyTokenCap = 2_000_000L,
     );
 
     companion object {

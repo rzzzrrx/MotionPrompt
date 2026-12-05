@@ -3,6 +3,7 @@ package com.motionprompt.byok.data.repository
 import com.motionprompt.byok.data.local.db.UsageLogDao
 import com.motionprompt.byok.data.local.db.UsageLogEntity
 import com.motionprompt.byok.data.local.settings.SecureSettingsDataStore
+import com.motionprompt.byok.domain.model.ModelQuotaStoreState
 import com.motionprompt.byok.domain.model.ProjectUsageSummary
 import com.motionprompt.byok.domain.model.TokenUsage
 import com.motionprompt.byok.domain.model.UsageActionType
@@ -10,8 +11,10 @@ import com.motionprompt.byok.domain.model.UsageAlertConfig
 import com.motionprompt.byok.domain.model.UsageLog
 import com.motionprompt.byok.domain.repository.UsageRepository
 import com.motionprompt.byok.domain.usage.UsageCostCalculator
+import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import javax.inject.Inject
 
 class UsageRepositoryImpl @Inject constructor(
@@ -64,6 +67,9 @@ class UsageRepositoryImpl @Inject constructor(
     override fun observeAlertConfig(): Flow<UsageAlertConfig> =
         secureSettingsDataStore.observeUsageAlertConfig()
 
+    override fun observeModelQuotaStore(): Flow<ModelQuotaStoreState> =
+        secureSettingsDataStore.observeModelQuotaStore()
+
     override suspend fun recordUsage(
         projectId: String?,
         modelId: String,
@@ -102,7 +108,40 @@ class UsageRepositoryImpl @Inject constructor(
         secureSettingsDataStore.saveUsageAlertConfig(config)
     }
 
+    override suspend fun saveManualQuotaSync(
+        modelId: String,
+        requestsUsedToday: Int,
+        dailyRequestCap: Int,
+        tokensUsedToday: Long?,
+        dailyTokenCap: Long?,
+        localRequestsToday: Int,
+        localTokensToday: Long,
+        nowInstant: Instant,
+    ) {
+        secureSettingsDataStore.saveManualQuotaSync(
+            modelId = modelId,
+            pacificDate = UsageTimeUtils.pacificDateKey(nowInstant),
+            requestsUsedToday = requestsUsedToday,
+            dailyRequestCap = dailyRequestCap,
+            tokensUsedToday = tokensUsedToday,
+            dailyTokenCap = dailyTokenCap,
+            localRequestsToday = localRequestsToday,
+            localTokensToday = localTokensToday,
+        )
+    }
+
+    override suspend fun markModelExhaustedToday(
+        modelId: String,
+        nowInstant: Instant,
+    ) {
+        secureSettingsDataStore.markModelExhaustedToday(
+            modelId = modelId,
+            pacificDate = UsageTimeUtils.pacificDateKey(nowInstant),
+        )
+    }
+
     override suspend fun clearHistory() {
         usageLogDao.clearAll()
+        secureSettingsDataStore.clearDailyQuotaSyncStates()
     }
 }

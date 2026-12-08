@@ -270,6 +270,20 @@ private fun TimelineSceneRow(
                     )
                 }
 
+                if (scene.narrativeRole.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = AccentCyanContainer,
+                    ) {
+                        Text(
+                            text = scene.narrativeRole.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AccentCyan,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "VOICEOVER",

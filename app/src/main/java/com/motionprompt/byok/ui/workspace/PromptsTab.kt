@@ -18,11 +18,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -57,6 +64,7 @@ import com.motionprompt.byok.domain.model.ProjectUsageSummary
 import com.motionprompt.byok.domain.model.PromptStepIds
 import com.motionprompt.byok.domain.model.RefineTarget
 import com.motionprompt.byok.domain.model.ScenePrompt
+import com.motionprompt.byok.domain.model.StyleBible
 import com.motionprompt.byok.ui.components.ProjectUsageFooterPill
 import com.motionprompt.byok.ui.theme.AccentCyan
 import com.motionprompt.byok.ui.theme.AccentCyanContainer
@@ -73,17 +81,24 @@ import com.motionprompt.byok.ui.theme.TextPrimary
 import com.motionprompt.byok.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PromptsTab(
     project: Project,
     projectUsage: ProjectUsageSummary? = null,
     showUsdCost: Boolean = false,
     selectedAssemblyMode: FinalAssemblyMode = FinalAssemblyMode.NO_AUDIO_MIX,
+    revertableSceneNumbers: Set<Int> = emptySet(),
     onSelectAssemblyMode: (FinalAssemblyMode) -> Unit = {},
     onUsageClick: (() -> Unit)? = null,
     onCopyPrompt: (label: String, text: String) -> Unit,
+    onCopyAllVisualPrompts: () -> Unit = {},
+    onCopyScriptOnly: () -> Unit = {},
+    onRePolishInGeminiApp: () -> Unit = {},
     onToggleDone: (stepId: String) -> Unit,
     onRefineClick: (target: RefineTarget, cardTitle: String) -> Unit,
+    onPolishSceneClick: (sceneNumber: Int, title: String) -> Unit = { _, _ -> },
+    onRevertSceneClick: (sceneNumber: Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val pack = project.promptPack
@@ -93,6 +108,63 @@ fun PromptsTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item(key = "quick_utilities") {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AssistChip(
+                    onClick = onCopyAllVisualPrompts,
+                    label = { Text("Copy All Visual Prompts") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+                AssistChip(
+                    onClick = onCopyScriptOnly,
+                    label = { Text("Copy Script Only") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+                AssistChip(
+                    onClick = onRePolishInGeminiApp,
+                    label = { Text("Re-Polish in Gemini App") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = AccentCyan,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        pack.styleBible?.let { styleBible ->
+            if (
+                styleBible.themeName.isNotBlank() ||
+                styleBible.colorPalette.isNotEmpty() ||
+                styleBible.lighting.isNotBlank() ||
+                styleBible.cameraRules.isNotBlank() ||
+                styleBible.visualAnchors.isNotEmpty()
+            ) {
+                item(key = "style_bible_collapsible") {
+                    CollapsibleStyleBibleBlock(styleBible = styleBible)
+                }
+            }
+        }
+
         item(key = PromptStepIds.DESIGN_BIBLE) {
             DesignBibleCard(
                 designBible = pack.designBible,
@@ -113,16 +185,13 @@ fun PromptsTab(
             ScenePromptCard(
                 scene = scene,
                 isDone = project.completedStepIds.contains(stepId),
+                canRevert = scene.sceneNumber in revertableSceneNumbers,
                 onCopy = {
                     onCopyPrompt("Scene ${scene.sceneNumber} prompt", scene.fullAnimationPrompt)
                 },
                 onToggleDone = { onToggleDone(stepId) },
-                onRefine = {
-                    onRefineClick(
-                        RefineTarget.SceneTarget(scene.sceneNumber),
-                        "Scene ${scene.sceneNumber} · ${scene.title}",
-                    )
-                },
+                onPolish = { onPolishSceneClick(scene.sceneNumber, scene.title) },
+                onRevert = { onRevertSceneClick(scene.sceneNumber) },
             )
         }
 
@@ -216,13 +285,92 @@ private fun DesignBibleCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CollapsibleStyleBibleBlock(
+    styleBible: StyleBible,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "STYLE BIBLE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AccentCyan,
+                    )
+                    Text(
+                        text = styleBible.themeName.ifBlank { "Visual Continuity Rules" },
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Collapse Style Bible" else "Expand Style Bible",
+                    tint = TextSecondary,
+                )
+            }
+
+            if (expanded) {
+                HorizontalDivider(color = BorderSubtle.copy(alpha = 0.7f))
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (styleBible.colorPalette.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            styleBible.colorPalette.forEach { hex ->
+                                ColorHexSwatch(hex = hex)
+                            }
+                        }
+                    }
+                    if (styleBible.lighting.isNotBlank()) {
+                        DetailBlock(label = "Lighting", value = styleBible.lighting)
+                    }
+                    if (styleBible.cameraRules.isNotBlank()) {
+                        DetailBlock(label = "Camera Rules", value = styleBible.cameraRules)
+                    }
+                    if (styleBible.visualAnchors.isNotEmpty()) {
+                        DetailBlock(
+                            label = "Visual Anchors",
+                            value = styleBible.visualAnchors.joinToString(" · "),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScenePromptCard(
     scene: ScenePrompt,
     isDone: Boolean,
+    canRevert: Boolean,
     onCopy: () -> Unit,
     onToggleDone: () -> Unit,
-    onRefine: () -> Unit,
+    onPolish: () -> Unit,
+    onRevert: () -> Unit,
 ) {
     PromptCardContainer(
         badgeText = "SCENE ${scene.sceneNumber} · ${scene.timeRange}",
@@ -231,9 +379,36 @@ private fun ScenePromptCard(
         title = scene.title,
         isDone = isDone,
         onToggleDone = onToggleDone,
+        headerExtra = if (scene.narrativeRole.isNotBlank()) {
+            {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = AccentCyanContainer,
+                ) {
+                    Text(
+                        text = scene.narrativeRole.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AccentCyan,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        } else {
+            null
+        },
     ) {
-        DetailBlock(label = "Transition In", value = scene.transitionIn)
-        DetailBlock(label = "Canvas Placement", value = scene.placement)
+        if (scene.cameraMovement.isNotBlank()) {
+            DetailBlock(label = "Camera Movement", value = scene.cameraMovement)
+        }
+        if (scene.transitionIn.isNotBlank()) {
+            DetailBlock(label = "Transition In", value = scene.transitionIn)
+        }
+        if (scene.transitionCue.isNotBlank()) {
+            DetailBlock(label = "Transition Cue", value = scene.transitionCue)
+        }
+        if (scene.placement.isNotBlank()) {
+            DetailBlock(label = "Canvas Placement", value = scene.placement)
+        }
 
         if (scene.motionBeats.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -250,6 +425,14 @@ private fun ScenePromptCard(
                     )
                 }
             }
+        }
+
+        if (scene.audioSfxCue.isNotBlank()) {
+            DetailBlock(label = "Audio / SFX Cue", value = scene.audioSfxCue)
+        }
+
+        if (scene.avoidCue.isNotBlank()) {
+            DetailBlock(label = "Avoid Cue", value = scene.avoidCue)
         }
 
         if (scene.negativeConstraints.isNotEmpty()) {
@@ -269,13 +452,19 @@ private fun ScenePromptCard(
             }
         }
 
-        DetailBlock(label = "Caption Sync", value = scene.captionSync)
+        if (scene.captionSync.isNotBlank()) {
+            DetailBlock(label = "Caption Sync", value = scene.captionSync)
+        }
 
         CopyablePromptBox(promptText = scene.fullAnimationPrompt)
 
         PromptActionRow(
             onCopy = onCopy,
-            onRefine = onRefine,
+            onRefine = onPolish,
+            secondaryLabel = "Polish",
+            secondaryIcon = Icons.Rounded.AutoFixHigh,
+            canRevert = canRevert,
+            onRevert = onRevert,
         )
     }
 }
@@ -535,6 +724,10 @@ private fun CopyablePromptBox(
 private fun PromptActionRow(
     onCopy: () -> Unit,
     onRefine: () -> Unit,
+    secondaryLabel: String = "Refine",
+    secondaryIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.AutoAwesome,
+    canRevert: Boolean = false,
+    onRevert: (() -> Unit)? = null,
     resetKey: Any? = null,
 ) {
     var copiedRecently by remember(resetKey) { mutableStateOf(false) }
@@ -548,7 +741,7 @@ private fun PromptActionRow(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Button(
             onClick = {
@@ -584,13 +777,28 @@ private fun PromptActionRow(
             border = BorderStroke(1.dp, BorderSubtle),
         ) {
             Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
+                imageVector = secondaryIcon,
                 contentDescription = null,
                 tint = AccentCyan,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.size(6.dp))
-            Text("Refine")
+            Text(secondaryLabel)
+        }
+
+        if (canRevert && onRevert != null) {
+            OutlinedButton(
+                onClick = onRevert,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.5f)),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Undo,
+                    contentDescription = "Revert",
+                    tint = AccentCyan,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

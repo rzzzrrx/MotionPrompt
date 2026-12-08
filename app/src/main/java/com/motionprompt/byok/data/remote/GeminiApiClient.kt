@@ -1,11 +1,15 @@
 package com.motionprompt.byok.data.remote
 
+import com.motionprompt.byok.domain.director.ContentMode
+import com.motionprompt.byok.domain.director.PromptDirectorEngine
 import com.motionprompt.byok.domain.model.CreateProjectRequest
 import com.motionprompt.byok.domain.model.DesignBible
 import com.motionprompt.byok.domain.model.DomainError
+import com.motionprompt.byok.domain.model.EnhanceMode
 import com.motionprompt.byok.domain.model.FinalAssemblyMode
 import com.motionprompt.byok.domain.model.FinalAssemblyPrompt
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.LanguageOption
 import com.motionprompt.byok.domain.model.Project
 import com.motionprompt.byok.domain.model.PromptPack
 import com.motionprompt.byok.domain.model.RateLimitReason
@@ -16,6 +20,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -40,6 +46,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlin.math.ceil
 import kotlin.random.Random
+
+@Serializable
+private data class EnhanceIdeaPayload(
+    @SerialName("enhanced_topic")
+    val enhancedTopic: String = "",
+)
 
 data class GeminiCallResult<T>(
     val data: T,
@@ -98,10 +110,109 @@ class GeminiApiClient(
             apiKey = apiKey,
             model = model,
             thinkingDepth = thinkingDepth,
-            systemPrompt = PromptSchemaBuilder.SYSTEM_INSTRUCTION.trimIndent(),
+            systemPrompt = PromptSchemaBuilder.buildSystemInstruction(),
             userPrompt = PromptSchemaBuilder.buildGenerationUserPrompt(request),
             schema = PromptSchemaBuilder.buildPromptPackSchema(),
             temperature = 0.7,
+            maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS,
+            onStatusUpdate = onStatusUpdate,
+        )
+        GeminiCallResult(
+            data = decodeStrict(rawResult.text),
+            usage = rawResult.usage,
+        )
+    }
+
+    suspend fun enhanceIdea(
+        apiKey: String,
+        roughTopic: String,
+        contentMode: ContentMode,
+        language: LanguageOption,
+        onStatusUpdate: ((String) -> Unit)? = null,
+    ): GeminiCallResult<String> = withContext(Dispatchers.IO) {
+        val rawResult = executeStructuredCall(
+            apiKey = apiKey,
+            model = GeminiModel.GEMINI_4_HYDROGEN,
+            thinkingDepth = ThinkingDepth.LOW,
+            systemPrompt = PromptDirectorEngine.buildSystemInstruction(),
+            userPrompt = PromptDirectorEngine.buildEnhanceIdeaPrompt(
+                roughTopic = roughTopic,
+                contentMode = contentMode,
+                language = language,
+            ),
+            schema = PromptSchemaBuilder.buildEnhanceIdeaSchema(),
+            temperature = 0.7,
+            maxOutputTokens = 2048,
+            onStatusUpdate = onStatusUpdate,
+        )
+        val parsed = decodeStrict<EnhanceIdeaPayload>(rawResult.text)
+        val enhanced = parsed.enhancedTopic.trim()
+        if (enhanced.isEmpty()) {
+            throw DomainError.ParseError("Gemini returned an empty enhanced idea.")
+        }
+        GeminiCallResult(
+            data = enhanced,
+            usage = rawResult.usage,
+        )
+    }
+
+    suspend fun polishScene(
+        apiKey: String,
+        project: Project,
+        targetScene: ScenePrompt,
+        previousSceneSummary: String?,
+        nextSceneSummary: String?,
+        mode: EnhanceMode,
+        tweak: String,
+        onStatusUpdate: ((String) -> Unit)? = null,
+    ): GeminiCallResult<ScenePrompt> = withContext(Dispatchers.IO) {
+        val rawResult = executeStructuredCall(
+            apiKey = apiKey,
+            model = GeminiModel.GEMINI_4_HYDROGEN,
+            thinkingDepth = ThinkingDepth.MEDIUM,
+            systemPrompt = PromptDirectorEngine.buildSystemInstruction(),
+            userPrompt = PromptDirectorEngine.buildScenePolishPrompt(
+                project = project,
+                targetScene = targetScene,
+                previousSceneSummary = previousSceneSummary,
+                nextSceneSummary = nextSceneSummary,
+                mode = mode,
+                tweak = tweak,
+            ),
+            schema = PromptSchemaBuilder.buildScenePromptSchema(),
+            temperature = 0.6,
+            maxOutputTokens = 8192,
+            onStatusUpdate = onStatusUpdate,
+        )
+        GeminiCallResult(
+            data = decodeStrict(rawResult.text),
+            usage = rawResult.usage,
+        )
+    }
+
+    suspend fun polishFullChain(
+        apiKey: String,
+        project: Project,
+        thinkingDepth: ThinkingDepth,
+        mode: EnhanceMode,
+        tweak: String,
+        onStatusUpdate: ((String) -> Unit)? = null,
+    ): GeminiCallResult<PromptPack> = withContext(Dispatchers.IO) {
+        val currentPackJson = json.encodeToString(project.promptPack)
+        val rawResult = executeStructuredCall(
+            apiKey = apiKey,
+            model = GeminiModel.GEMINI_4_HYDROGEN,
+            thinkingDepth = thinkingDepth,
+            systemPrompt = PromptDirectorEngine.buildSystemInstruction(),
+            userPrompt = PromptDirectorEngine.buildFullChainPolishPrompt(
+                project = project,
+                currentPackJson = currentPackJson,
+                mode = mode,
+                tweak = tweak,
+            ),
+            schema = PromptSchemaBuilder.buildPromptPackSchema(),
+            temperature = 0.6,
+            maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS,
             onStatusUpdate = onStatusUpdate,
         )
         GeminiCallResult(
@@ -120,10 +231,11 @@ class GeminiApiClient(
             apiKey = apiKey,
             model = GeminiModel.REFINEMENT,
             thinkingDepth = null,
-            systemPrompt = PromptSchemaBuilder.SYSTEM_INSTRUCTION.trimIndent(),
+            systemPrompt = PromptSchemaBuilder.buildSystemInstruction(),
             userPrompt = PromptSchemaBuilder.buildRefineDesignBiblePrompt(project, instruction),
             schema = PromptSchemaBuilder.buildDesignBibleSchema(),
             temperature = 0.5,
+            maxOutputTokens = 8192,
             onStatusUpdate = onStatusUpdate,
         )
         GeminiCallResult(
@@ -143,10 +255,11 @@ class GeminiApiClient(
             apiKey = apiKey,
             model = GeminiModel.REFINEMENT,
             thinkingDepth = null,
-            systemPrompt = PromptSchemaBuilder.SYSTEM_INSTRUCTION.trimIndent(),
+            systemPrompt = PromptSchemaBuilder.buildSystemInstruction(),
             userPrompt = PromptSchemaBuilder.buildRefineScenePrompt(project, scene, instruction),
             schema = PromptSchemaBuilder.buildScenePromptSchema(),
             temperature = 0.5,
+            maxOutputTokens = 8192,
             onStatusUpdate = onStatusUpdate,
         )
         GeminiCallResult(
@@ -166,10 +279,11 @@ class GeminiApiClient(
             apiKey = apiKey,
             model = GeminiModel.REFINEMENT,
             thinkingDepth = null,
-            systemPrompt = PromptSchemaBuilder.SYSTEM_INSTRUCTION.trimIndent(),
+            systemPrompt = PromptSchemaBuilder.buildSystemInstruction(),
             userPrompt = PromptSchemaBuilder.buildRefineFinalAssemblyPrompt(project, mode, instruction),
             schema = PromptSchemaBuilder.buildRefineFinalAssemblySchema(mode),
             temperature = 0.5,
+            maxOutputTokens = 8192,
             onStatusUpdate = onStatusUpdate,
         )
         GeminiCallResult(
@@ -186,6 +300,7 @@ class GeminiApiClient(
         userPrompt: String,
         schema: JsonObject,
         temperature: Double,
+        maxOutputTokens: Int? = DEFAULT_MAX_OUTPUT_TOKENS,
         onStatusUpdate: ((String) -> Unit)? = null,
     ): RawGenerateResult {
         val resolvedTemperature = if (model.omitSamplingOverrides) null else temperature
@@ -208,6 +323,7 @@ class GeminiApiClient(
             ),
             generationConfig = GeminiGenerationConfig(
                 temperature = resolvedTemperature,
+                maxOutputTokens = maxOutputTokens,
                 responseMimeType = "application/json",
                 responseSchema = schema,
                 thinkingConfig = resolvedThinkingConfig,
@@ -675,6 +791,7 @@ class GeminiApiClient(
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
         const val MAX_RETRY_ATTEMPTS = 3
         const val BASE_RETRY_DELAY_MS = 2_000L
+        const val DEFAULT_MAX_OUTPUT_TOKENS = 16384
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val RETRY_DELAY_JSON_REGEX = Regex(""""retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"""", RegexOption.IGNORE_CASE)
         val RETRY_IN_TEXT_REGEX = Regex("""retry\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*s""", RegexOption.IGNORE_CASE)

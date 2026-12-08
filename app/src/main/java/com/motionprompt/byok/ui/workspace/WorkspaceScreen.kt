@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,6 +24,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -40,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.motionprompt.byok.domain.director.PromptDirectorEngine
+import com.motionprompt.byok.presentation.workspace.PolishTarget
 import com.motionprompt.byok.presentation.workspace.WorkspaceTab
 import com.motionprompt.byok.presentation.workspace.WorkspaceUiAction
 import com.motionprompt.byok.presentation.workspace.WorkspaceUiEvent
@@ -47,6 +52,7 @@ import com.motionprompt.byok.presentation.workspace.WorkspaceViewModel
 import com.motionprompt.byok.ui.components.ApiKeySettingsSheet
 import com.motionprompt.byok.ui.components.ApiKeyStatusPill
 import com.motionprompt.byok.ui.components.UsageQuotaSheet
+import com.motionprompt.byok.ui.theme.AccentCyan
 import com.motionprompt.byok.ui.theme.AccentViolet
 import com.motionprompt.byok.ui.theme.ObsidianBackground
 import com.motionprompt.byok.ui.theme.SurfaceLow
@@ -58,6 +64,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun WorkspaceScreen(
     onNavigateBack: () -> Unit,
+    onOpenGeminiBridgeForRePolish: (String) -> Unit = {},
     viewModel: WorkspaceViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -126,6 +133,32 @@ fun WorkspaceScreen(
                         }
                     },
                     actions = {
+                        if (uiState.canRevertFullChain) {
+                            TextButton(
+                                onClick = { viewModel.onAction(WorkspaceUiAction.RevertFullChainPolish) },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Undo,
+                                    contentDescription = "Revert Full Polish",
+                                    tint = AccentCyan,
+                                )
+                                Text("Revert", color = AccentCyan)
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                viewModel.onAction(
+                                    WorkspaceUiAction.OpenPolishDialog(PolishTarget.FullChain)
+                                )
+                            },
+                            enabled = uiState.project != null,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoFixHigh,
+                                contentDescription = "Polish Full Chain",
+                                tint = AccentCyan,
+                            )
+                        }
                         ApiKeyStatusPill(
                             hasApiKey = uiState.hasApiKey,
                             onClick = { showKeySheet = true },
@@ -192,6 +225,7 @@ fun WorkspaceScreen(
                             projectUsage = uiState.projectUsage,
                             showUsdCost = !uiState.freeTierOnly,
                             selectedAssemblyMode = uiState.selectedAssemblyMode,
+                            revertableSceneNumbers = uiState.revertableSceneNumbers,
                             onSelectAssemblyMode = { mode ->
                                 viewModel.onAction(WorkspaceUiAction.SelectFinalAssemblyMode(mode))
                             },
@@ -201,6 +235,23 @@ fun WorkspaceScreen(
                                 scope.launch {
                                     snackbarHostState.showSnackbar("Copied $label")
                                 }
+                            },
+                            onCopyAllVisualPrompts = {
+                                val text = PromptDirectorEngine.formatAllVisualPrompts(project.promptPack)
+                                clipboardManager.setText(AnnotatedString(text))
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Copied all visual prompts")
+                                }
+                            },
+                            onCopyScriptOnly = {
+                                val text = PromptDirectorEngine.formatScriptOnly(project.promptPack)
+                                clipboardManager.setText(AnnotatedString(text))
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Copied script only")
+                                }
+                            },
+                            onRePolishInGeminiApp = {
+                                onOpenGeminiBridgeForRePolish(project.id)
                             },
                             onToggleDone = { stepId ->
                                 viewModel.onAction(WorkspaceUiAction.ToggleStepDone(stepId))
@@ -212,6 +263,16 @@ fun WorkspaceScreen(
                                         cardTitle = cardTitle,
                                     )
                                 )
+                            },
+                            onPolishSceneClick = { sceneNumber, title ->
+                                viewModel.onAction(
+                                    WorkspaceUiAction.OpenPolishDialog(
+                                        PolishTarget.Scene(sceneNumber, title)
+                                    )
+                                )
+                            },
+                            onRevertSceneClick = { sceneNumber ->
+                                viewModel.onAction(WorkspaceUiAction.RevertScenePolish(sceneNumber))
                             },
                         )
                     }
@@ -230,6 +291,17 @@ fun WorkspaceScreen(
                 }
             }
         }
+    }
+
+    uiState.polishDialog?.let { dialogState ->
+        PolishDialog(
+            state = dialogState,
+            onModeSelect = { viewModel.onAction(WorkspaceUiAction.PolishModeSelected(it)) },
+            onTweakChange = { viewModel.onAction(WorkspaceUiAction.PolishTweakChanged(it)) },
+            onDismiss = { viewModel.onAction(WorkspaceUiAction.DismissPolishDialog) },
+            onSubmit = { viewModel.onAction(WorkspaceUiAction.SubmitPolish) },
+            onOpenUsage = { showUsageSheet = true },
+        )
     }
 
     uiState.refineDialog?.let { dialogState ->

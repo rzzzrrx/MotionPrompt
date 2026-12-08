@@ -4,11 +4,15 @@ import com.motionprompt.byok.data.local.db.ProjectDao
 import com.motionprompt.byok.data.local.sample.SampleProjectSeed
 import com.motionprompt.byok.data.mapper.ProjectEntityMapper
 import com.motionprompt.byok.data.remote.GeminiApiClient
+import com.motionprompt.byok.domain.director.ContentMode
 import com.motionprompt.byok.domain.model.CreateProjectRequest
 import com.motionprompt.byok.domain.model.DomainError
+import com.motionprompt.byok.domain.model.EnhanceMode
 import com.motionprompt.byok.domain.model.FinalAssemblyMode
 import com.motionprompt.byok.domain.model.GeminiModel
+import com.motionprompt.byok.domain.model.LanguageOption
 import com.motionprompt.byok.domain.model.Project
+import com.motionprompt.byok.domain.model.PromptPack
 import com.motionprompt.byok.domain.model.RateLimitReason
 import com.motionprompt.byok.domain.model.RefineTarget
 import com.motionprompt.byok.domain.model.UsageActionType
@@ -40,6 +44,81 @@ class ProjectRepositoryImpl @Inject constructor(
         projectDao.observeById(projectId).map { entity ->
             entity?.let { runCatching { mapper.toDomain(it) }.getOrNull() }
         }
+
+    override suspend fun getProjectById(projectId: String): Project? {
+        val entity = projectDao.getById(projectId) ?: return null
+        return runCatching { mapper.toDomain(entity) }.getOrNull()
+    }
+
+    override suspend fun enhanceTopicIdea(
+        roughTopic: String,
+        contentMode: ContentMode,
+        language: LanguageOption,
+        onStatusUpdate: (String) -> Unit,
+    ): Result<String> {
+        val apiKey = settingsRepository.getApiKey()
+            ?: return Result.failure(DomainError.MissingApiKey)
+        return runCatching {
+            val callResult = geminiApiClient.enhanceIdea(
+                apiKey = apiKey,
+                roughTopic = roughTopic,
+                contentMode = contentMode,
+                language = language,
+                onStatusUpdate = onStatusUpdate,
+            )
+            runCatching {
+                usageRepository.recordUsage(
+                    projectId = null,
+                    modelId = GeminiModel.GEMINI_4_HYDROGEN.apiId,
+                    actionType = UsageActionType.ENHANCE_IDEA,
+                    usage = callResult.usage,
+                )
+            }
+            callResult.data
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            if (error is DomainError.RateLimited && error.reason == RateLimitReason.PER_DAY) {
+                runCatching {
+                    usageRepository.markModelExhaustedToday(
+                        error.modelId ?: GeminiModel.GEMINI_4_HYDROGEN.apiId
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun saveImportedProject(
+        promptPack: PromptPack,
+        topic: String,
+        durationSeconds: Int,
+        aspectRatio: String,
+        visualStyle: String,
+        language: String,
+        modelUsed: String,
+    ): Project {
+        val projectId = UUID.randomUUID().toString()
+        val resolvedTitle = promptPack.projectTitle.ifBlank {
+            topic.trim().ifBlank { "Imported Storyboard" }
+        }
+        val project = Project(
+            id = projectId,
+            title = resolvedTitle,
+            topic = topic.trim().ifBlank { resolvedTitle },
+            durationSeconds = durationSeconds,
+            aspectRatio = aspectRatio,
+            visualStyle = visualStyle.ifBlank {
+                promptPack.styleBible?.themeName?.ifBlank { "Gemini App" } ?: "Gemini App"
+            },
+            language = language,
+            modelUsed = modelUsed,
+            createdAtMillis = System.currentTimeMillis(),
+            isSample = false,
+            promptPack = promptPack,
+            completedStepIds = emptySet(),
+        )
+        projectDao.upsert(mapper.toEntity(project))
+        return project
+    }
 
     override suspend fun ensureSampleProjectSeeded() {
         if (projectDao.count() == 0) {
@@ -213,6 +292,155 @@ class ProjectRepositoryImpl @Inject constructor(
                 }
             }
         }
+    }
+
+    override suspend fun polishScene(
+        projectId: String,
+        sceneNumber: Int,
+        mode: EnhanceMode,
+        tweak: String,
+        onStatusUpdate: (String) -> Unit,
+    ): Result<Project> {
+        val apiKey = settingsRepository.getApiKey()
+            ?: return Result.failure(DomainError.MissingApiKey)
+        val entity = projectDao.getById(projectId)
+            ?: return Result.failure(DomainError.ApiError("Project not found."))
+        val project = mapper.toDomain(entity)
+        val scenes = project.promptPack.scenePrompts
+        val targetIndex = scenes.indexOfFirst { it.sceneNumber == sceneNumber }
+        if (targetIndex < 0) {
+            return Result.failure(DomainError.ApiError("Scene $sceneNumber not found."))
+        }
+        val targetScene = scenes[targetIndex]
+        val prevSummary = scenes.getOrNull(targetIndex - 1)?.let { prev ->
+            "Scene ${prev.sceneNumber} (${prev.timeRange}, ${prev.narrativeRole.ifBlank { "beat" }}): ${prev.title} — ${prev.transitionCue.ifBlank { prev.fullAnimationPrompt.take(120) }}"
+        }
+        val nextSummary = scenes.getOrNull(targetIndex + 1)?.let { next ->
+            "Scene ${next.sceneNumber} (${next.timeRange}, ${next.narrativeRole.ifBlank { "beat" }}): ${next.title} — ${next.transitionIn.ifBlank { next.fullAnimationPrompt.take(120) }}"
+        }
+
+        return runCatching {
+            val callResult = geminiApiClient.polishScene(
+                apiKey = apiKey,
+                project = project,
+                targetScene = targetScene,
+                previousSceneSummary = prevSummary,
+                nextSceneSummary = nextSummary,
+                mode = mode,
+                tweak = tweak.trim(),
+                onStatusUpdate = onStatusUpdate,
+            )
+            val polishedScene = callResult.data.copy(
+                sceneNumber = targetScene.sceneNumber,
+                timeRange = callResult.data.timeRange.ifBlank { targetScene.timeRange },
+            )
+            val updatedScenes = scenes.map { scene ->
+                if (scene.sceneNumber == sceneNumber) polishedScene else scene
+            }
+            val updatedStoryboard = project.promptPack.storyboard.map { sb ->
+                if (sb.sceneNumber == sceneNumber) {
+                    sb.copy(
+                        title = polishedScene.title.ifBlank { sb.title },
+                        narrativeRole = polishedScene.narrativeRole.ifBlank { sb.narrativeRole },
+                        cameraMovement = polishedScene.cameraMovement.ifBlank { sb.cameraMovement },
+                        transitionCue = polishedScene.transitionCue.ifBlank { sb.transitionCue },
+                        audioSfxCue = polishedScene.audioSfxCue.ifBlank { sb.audioSfxCue },
+                        avoidCue = polishedScene.avoidCue.ifBlank { sb.avoidCue },
+                    )
+                } else {
+                    sb
+                }
+            }
+            val updatedProject = project.copy(
+                promptPack = project.promptPack.copy(
+                    scenePrompts = updatedScenes,
+                    storyboard = updatedStoryboard,
+                ),
+            )
+            projectDao.upsert(mapper.toEntity(updatedProject))
+            runCatching {
+                usageRepository.recordUsage(
+                    projectId = projectId,
+                    modelId = GeminiModel.GEMINI_4_HYDROGEN.apiId,
+                    actionType = UsageActionType.POLISH,
+                    usage = callResult.usage,
+                )
+            }
+            updatedProject
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            if (error is DomainError.RateLimited && error.reason == RateLimitReason.PER_DAY) {
+                runCatching {
+                    usageRepository.markModelExhaustedToday(
+                        error.modelId ?: GeminiModel.GEMINI_4_HYDROGEN.apiId
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun polishFullChain(
+        projectId: String,
+        mode: EnhanceMode,
+        tweak: String,
+        onStatusUpdate: (String) -> Unit,
+    ): Result<Project> {
+        val apiKey = settingsRepository.getApiKey()
+            ?: return Result.failure(DomainError.MissingApiKey)
+        val entity = projectDao.getById(projectId)
+            ?: return Result.failure(DomainError.ApiError("Project not found."))
+        val project = mapper.toDomain(entity)
+        val thinkingDepth = settingsRepository.getThinkingDepth()
+
+        return runCatching {
+            val callResult = geminiApiClient.polishFullChain(
+                apiKey = apiKey,
+                project = project,
+                thinkingDepth = thinkingDepth,
+                mode = mode,
+                tweak = tweak.trim(),
+                onStatusUpdate = onStatusUpdate,
+            )
+            val polishedPack = callResult.data
+            val updatedProject = project.copy(
+                title = polishedPack.projectTitle.ifBlank { project.title },
+                promptPack = polishedPack,
+            )
+            projectDao.upsert(mapper.toEntity(updatedProject))
+            runCatching {
+                usageRepository.recordUsage(
+                    projectId = projectId,
+                    modelId = GeminiModel.GEMINI_4_HYDROGEN.apiId,
+                    actionType = UsageActionType.POLISH,
+                    usage = callResult.usage,
+                )
+            }
+            updatedProject
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            if (error is DomainError.RateLimited && error.reason == RateLimitReason.PER_DAY) {
+                runCatching {
+                    usageRepository.markModelExhaustedToday(
+                        error.modelId ?: GeminiModel.GEMINI_4_HYDROGEN.apiId
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun updatePromptPack(
+        projectId: String,
+        promptPack: PromptPack,
+    ): Result<Project> {
+        val entity = projectDao.getById(projectId)
+            ?: return Result.failure(DomainError.ApiError("Project not found."))
+        val project = mapper.toDomain(entity)
+        val updated = project.copy(
+            title = promptPack.projectTitle.ifBlank { project.title },
+            promptPack = promptPack,
+        )
+        projectDao.upsert(mapper.toEntity(updated))
+        return Result.success(updated)
     }
 
     override suspend fun deleteProject(projectId: String) {

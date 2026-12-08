@@ -1,45 +1,87 @@
 package com.motionprompt.byok.domain.model
 
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
+
+@Serializable
+data class StyleBible(
+    @SerialName("theme_name") val themeName: String = "",
+    @SerialName("color_palette") val colorPalette: List<String> = emptyList(),
+    @SerialName("lighting") val lighting: String = "",
+    @SerialName("camera_rules") val cameraRules: String = "",
+    @SerialName("visual_anchors") val visualAnchors: List<String> = emptyList(),
+)
+
+enum class EnhanceMode(
+    val label: String,
+    val directive: String,
+) {
+    CINEMATIC(
+        label = "Cinematic",
+        directive = "Upgrade lens framing, lighting contrast, atmosphere, and physical camera motion.",
+    ),
+    STORYTELLING(
+        label = "Storytelling",
+        directive = "Sharpen the 3-second visual hook, narrative pacing, escalation tension, and payoff.",
+    ),
+    CONTINUITY(
+        label = "Continuity",
+        directive = "Lock visual continuity tightly to style_bible palette, visual_anchors, and seamless transitions.",
+    ),
+    TARGET_AI(
+        label = "Target AI",
+        directive = "Optimize phrasing, motion terminology, and negative constraints specifically for the selected Target AI.",
+    ),
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DesignBible(
-    val summary: String,
-    val colorPaletteHex: List<String>,
-    val backgroundRules: String,
-    val easingRules: String,
-    val captionSafeZoneRule: String,
-    val typographyAndStyleNotes: String,
+    val summary: String = "",
+    val colorPaletteHex: List<String> = emptyList(),
+    val backgroundRules: String = "",
+    val easingRules: String = "",
+    val captionSafeZoneRule: String = "",
+    val typographyAndStyleNotes: String = "",
     @JsonNames("museAiPrompt")
-    val animationPrompt: String,
+    val animationPrompt: String = "",
 )
 
 @Serializable
 data class StoryboardScene(
-    val sceneNumber: Int,
-    val startTime: String,
-    val endTime: String,
-    val title: String,
-    val voiceoverLine: String,
-    val visualBeat: String,
+    val sceneNumber: Int = 1,
+    val startTime: String = "",
+    val endTime: String = "",
+    val title: String = "",
+    val voiceoverLine: String = "",
+    val visualBeat: String = "",
+    @SerialName("narrative_role") val narrativeRole: String = "",
+    @SerialName("camera_movement") val cameraMovement: String = "",
+    @SerialName("transition_cue") val transitionCue: String = "",
+    @SerialName("audio_sfx_cue") val audioSfxCue: String = "",
+    @SerialName("avoid_cue") val avoidCue: String = "",
 )
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ScenePrompt(
-    val sceneNumber: Int,
-    val title: String,
-    val timeRange: String,
-    val transitionIn: String,
-    val placement: String,
-    val motionBeats: List<String>,
-    val negativeConstraints: List<String>,
-    val captionSync: String,
+    val sceneNumber: Int = 1,
+    val title: String = "",
+    val timeRange: String = "",
+    val transitionIn: String = "",
+    val placement: String = "",
+    val motionBeats: List<String> = emptyList(),
+    val negativeConstraints: List<String> = emptyList(),
+    val captionSync: String = "",
     @JsonNames("fullMuseAiPrompt")
-    val fullAnimationPrompt: String,
+    val fullAnimationPrompt: String = "",
+    @SerialName("narrative_role") val narrativeRole: String = "",
+    @SerialName("camera_movement") val cameraMovement: String = "",
+    @SerialName("transition_cue") val transitionCue: String = "",
+    @SerialName("audio_sfx_cue") val audioSfxCue: String = "",
+    @SerialName("avoid_cue") val avoidCue: String = "",
 )
 
 enum class FinalAssemblyMode(
@@ -59,9 +101,9 @@ enum class FinalAssemblyMode(
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class FinalAssemblyPrompt(
-    val title: String,
-    val stitchingNotes: String,
-    val audioAndCaptionSyncNotes: String,
+    val title: String = "",
+    val stitchingNotes: String = "",
+    val audioAndCaptionSyncNotes: String = "",
     @JsonNames("fullAssemblyPrompt")
     val assemblyPromptNoAudio: String = "",
     val assemblyPromptWithAudio: String = "",
@@ -78,11 +120,13 @@ data class FinalAssemblyPrompt(
 
 @Serializable
 data class PromptPack(
-    val projectTitle: String,
-    val designBible: DesignBible,
-    val storyboard: List<StoryboardScene>,
-    val scenePrompts: List<ScenePrompt>,
-    val finalAssembly: FinalAssemblyPrompt,
+    val projectTitle: String = "",
+    @SerialName("style_bible")
+    val styleBible: StyleBible? = null,
+    val designBible: DesignBible = DesignBible(),
+    val storyboard: List<StoryboardScene> = emptyList(),
+    val scenePrompts: List<ScenePrompt> = emptyList(),
+    val finalAssembly: FinalAssemblyPrompt = FinalAssemblyPrompt(),
 )
 
 data class Project(

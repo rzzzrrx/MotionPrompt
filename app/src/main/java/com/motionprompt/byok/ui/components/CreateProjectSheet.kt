@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,22 +33,26 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.motionprompt.byok.domain.director.ContentMode
+import com.motionprompt.byok.domain.director.PromptStyleRegistry
 import com.motionprompt.byok.domain.model.AspectRatioOption
 import com.motionprompt.byok.domain.model.DurationOption
 import com.motionprompt.byok.domain.model.GeminiModel
 import com.motionprompt.byok.domain.model.LanguageOption
 import com.motionprompt.byok.domain.model.TargetAiOption
-import com.motionprompt.byok.domain.model.VisualStyleOption
 import com.motionprompt.byok.presentation.home.CreateProjectFormState
 import com.motionprompt.byok.presentation.home.HomeUiAction
+import com.motionprompt.byok.ui.theme.AccentCyan
 import com.motionprompt.byok.ui.theme.ErrorRose
 import com.motionprompt.byok.ui.theme.ErrorRoseContainer
 import com.motionprompt.byok.ui.theme.SurfaceLow
@@ -166,16 +171,77 @@ fun CreateProjectSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = form.topic,
-                onValueChange = { onAction(HomeUiAction.TopicChanged(it)) },
-                enabled = !form.isGenerating,
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 4,
-                label = { Text("Video Topic or Idea") },
-                placeholder = { Text("e.g. How black holes warp time in 45 seconds") },
-            )
+            val controlsEnabled = !form.isGenerating && !form.isEnhancingIdea
+            val orderedStyles = remember(form.recommendation.recommendedStyleIds) {
+                PromptStyleRegistry.orderedForUi(form.recommendation.recommendedStyleIds)
+            }
+            val recommendedSet = remember(form.recommendation.recommendedStyleIds) {
+                form.recommendation.recommendedStyleIds.toSet()
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Video Topic or Idea",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (form.previousTopicBeforeEnhance != null && !form.isEnhancingIdea) {
+                            TextButton(
+                                onClick = { onAction(HomeUiAction.UndoEnhanceIdea) },
+                                enabled = !form.isGenerating,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Undo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Undo")
+                            }
+                        }
+                        TextButton(
+                            onClick = { onAction(HomeUiAction.EnhanceIdea) },
+                            enabled = form.canEnhanceIdea && hasApiKey,
+                        ) {
+                            if (form.isEnhancingIdea) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Enhancing...")
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = AccentCyan,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Enhance Idea", color = AccentCyan)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = form.topic,
+                    onValueChange = { onAction(HomeUiAction.TopicChanged(it)) },
+                    enabled = controlsEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 4,
+                    placeholder = { Text("e.g. How VPN encryption protects your data on public Wi-Fi") },
+                )
+            }
 
             OptionSection(title = "Duration") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,7 +249,7 @@ fun CreateProjectSheet(
                         FilterChip(
                             selected = form.duration == option,
                             onClick = { onAction(HomeUiAction.DurationSelected(option)) },
-                            enabled = !form.isGenerating,
+                            enabled = controlsEnabled,
                             label = { Text(option.label) },
                         )
                     }
@@ -196,8 +262,24 @@ fun CreateProjectSheet(
                         FilterChip(
                             selected = form.aspectRatio == option,
                             onClick = { onAction(HomeUiAction.AspectRatioSelected(option)) },
-                            enabled = !form.isGenerating,
+                            enabled = controlsEnabled,
                             label = { Text(option.label) },
+                        )
+                    }
+                }
+            }
+
+            OptionSection(title = "Content Mode") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    ContentMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = form.contentMode == mode,
+                            onClick = { onAction(HomeUiAction.ContentModeSelected(mode)) },
+                            enabled = controlsEnabled,
+                            label = { Text(mode.label) },
                         )
                     }
                 }
@@ -208,21 +290,23 @@ fun CreateProjectSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    VisualStyleOption.entries.forEach { option ->
+                    orderedStyles.forEach { preset ->
+                        val isMatch = preset.id in recommendedSet
+                        val chipLabel = if (isMatch) "* ${preset.label} · Match" else preset.label
                         FilterChip(
-                            selected = form.visualStyle == option,
-                            onClick = { onAction(HomeUiAction.VisualStyleSelected(option)) },
-                            enabled = !form.isGenerating,
-                            label = { Text(option.label) },
+                            selected = form.visualStylePresetId == preset.id,
+                            onClick = { onAction(HomeUiAction.VisualStyleSelected(preset.id)) },
+                            enabled = controlsEnabled,
+                            label = { Text(chipLabel) },
                         )
                     }
                 }
-                if (form.visualStyle == VisualStyleOption.CUSTOM) {
+                if (form.visualStylePresetId == PromptStyleRegistry.CUSTOM_ID) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = form.customStyleDescription,
                         onValueChange = { onAction(HomeUiAction.CustomStyleChanged(it)) },
-                        enabled = !form.isGenerating,
+                        enabled = controlsEnabled,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text("Custom Visual Style") },
@@ -237,8 +321,34 @@ fun CreateProjectSheet(
                         FilterChip(
                             selected = form.language == option,
                             onClick = { onAction(HomeUiAction.LanguageSelected(option)) },
-                            enabled = !form.isGenerating,
+                            enabled = controlsEnabled,
                             label = { Text(option.label) },
+                        )
+                    }
+                }
+                if (form.language == LanguageOption.INDONESIAN) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "English Visual Prompts",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = "Narration in Indonesian, visual/camera prompts in English",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        Switch(
+                            checked = form.keepVisualPromptsEnglish,
+                            onCheckedChange = {
+                                onAction(HomeUiAction.KeepVisualPromptsEnglishChanged(it))
+                            },
+                            enabled = controlsEnabled,
                         )
                     }
                 }
@@ -253,7 +363,7 @@ fun CreateProjectSheet(
                         FilterChip(
                             selected = form.targetAi == option,
                             onClick = { onAction(HomeUiAction.TargetAiSelected(option)) },
-                            enabled = !form.isGenerating,
+                            enabled = controlsEnabled,
                             label = { Text(option.label) },
                         )
                     }

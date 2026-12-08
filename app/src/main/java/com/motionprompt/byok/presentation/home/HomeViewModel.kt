@@ -2,6 +2,7 @@ package com.motionprompt.byok.presentation.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.motionprompt.byok.domain.director.PromptStyleRegistry
 import com.motionprompt.byok.domain.model.CreateProjectRequest
 import com.motionprompt.byok.domain.model.DailyModelQuotaStatus
 import com.motionprompt.byok.domain.model.DomainError
@@ -17,6 +18,7 @@ import com.motionprompt.byok.domain.usage.DailyQuotaCalculator
 import com.motionprompt.byok.domain.usage.UsageTimeUtils
 import com.motionprompt.byok.presentation.common.toBannerState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +56,7 @@ class HomeViewModel @Inject constructor(
 
     private val createFormState = MutableStateFlow(CreateProjectFormState())
     private val hasLoadedOnce = MutableStateFlow(false)
+    private var topicDebounceJob: Job? = null
 
     private val _uiEvents = MutableSharedFlow<HomeUiEvent>()
     val uiEvents: SharedFlow<HomeUiEvent> = _uiEvents.asSharedFlow()
@@ -162,7 +165,7 @@ class HomeViewModel @Inject constructor(
                 }
             }
             HomeUiAction.DismissCreateSheet -> {
-                if (!createFormState.value.isGenerating) {
+                if (!createFormState.value.isGenerating && !createFormState.value.isEnhancingIdea) {
                     createFormState.update {
                         it.copy(
                             isSheetOpen = false,
@@ -185,6 +188,21 @@ class HomeViewModel @Inject constructor(
                         serverBusyError = null,
                     )
                 }
+                scheduleTopicRecommendation(action.value)
+            }
+            HomeUiAction.EnhanceIdea -> enhanceIdea()
+            HomeUiAction.UndoEnhanceIdea -> {
+                val previous = createFormState.value.previousTopicBeforeEnhance
+                if (previous != null) {
+                    createFormState.update {
+                        it.copy(
+                            topic = previous,
+                            previousTopicBeforeEnhance = null,
+                            errorMessage = null,
+                        )
+                    }
+                    recomputeRecommendationsNow()
+                }
             }
             is HomeUiAction.DurationSelected -> {
                 createFormState.update { it.copy(duration = action.option) }
@@ -192,8 +210,16 @@ class HomeViewModel @Inject constructor(
             is HomeUiAction.AspectRatioSelected -> {
                 createFormState.update { it.copy(aspectRatio = action.option) }
             }
+            is HomeUiAction.ContentModeSelected -> {
+                createFormState.update {
+                    it.copy(
+                        contentMode = action.mode,
+                        hasUserSelectedContentMode = true,
+                    )
+                }
+            }
             is HomeUiAction.VisualStyleSelected -> {
-                createFormState.update { it.copy(visualStyle = action.option) }
+                createFormState.update { it.copy(visualStylePresetId = action.presetId) }
             }
             is HomeUiAction.CustomStyleChanged -> {
                 createFormState.update { it.copy(customStyleDescription = action.value) }
@@ -201,8 +227,12 @@ class HomeViewModel @Inject constructor(
             is HomeUiAction.LanguageSelected -> {
                 createFormState.update { it.copy(language = action.option) }
             }
+            is HomeUiAction.KeepVisualPromptsEnglishChanged -> {
+                createFormState.update { it.copy(keepVisualPromptsEnglish = action.enabled) }
+            }
             is HomeUiAction.TargetAiSelected -> {
                 createFormState.update { it.copy(targetAi = action.option) }
+                recomputeRecommendationsNow()
             }
             HomeUiAction.GenerateProject -> generateProject()
             HomeUiAction.RetryWithFlashLite -> generateProject(modelOverride = GeminiModel.GEMINI_3_5_FLASH_LITE)
@@ -218,6 +248,95 @@ class HomeViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    private fun scheduleTopicRecommendation(topic: String) {
+        topicDebounceJob?.cancel()
+        topicDebounceJob = viewModelScope.launch {
+            delay(350L)
+            applyRecommendations(topic = topic)
+        }
+    }
+
+    private fun recomputeRecommendationsNow() {
+        topicDebounceJob?.cancel()
+        applyRecommendations(topic = createFormState.value.topic)
+    }
+
+    private fun applyRecommendations(topic: String) {
+        createFormState.update { current ->
+            val rec = PromptStyleRegistry.computeRecommendations(
+                topic = topic,
+                targetAi = current.targetAi,
+            )
+            val resolvedMode = if (!current.hasUserSelectedContentMode && rec.suggestedMode != null) {
+                rec.suggestedMode
+            } else {
+                current.contentMode
+            }
+            current.copy(
+                recommendation = rec,
+                contentMode = resolvedMode,
+            )
+        }
+    }
+
+    private fun enhanceIdea() {
+        val form = createFormState.value
+        if (!form.canEnhanceIdea) return
+
+        val originalTopic = form.topic
+        viewModelScope.launch {
+            createFormState.update {
+                it.copy(
+                    isEnhancingIdea = true,
+                    errorMessage = null,
+                    isTimeoutError = false,
+                    rateLimitError = null,
+                    serverBusyError = null,
+                )
+            }
+            val result = projectRepository.enhanceTopicIdea(
+                roughTopic = originalTopic,
+                contentMode = form.contentMode,
+                language = form.language,
+            )
+            result.fold(
+                onSuccess = { enhanced ->
+                    createFormState.update {
+                        it.copy(
+                            topic = enhanced,
+                            previousTopicBeforeEnhance = originalTopic,
+                            isEnhancingIdea = false,
+                        )
+                    }
+                    recomputeRecommendationsNow()
+                },
+                onFailure = { error ->
+                    createFormState.update {
+                        when (error) {
+                            is DomainError.RateLimited -> it.copy(
+                                isEnhancingIdea = false,
+                                rateLimitError = error.toBannerState(),
+                            )
+                            is DomainError.ServerBusy -> it.copy(
+                                isEnhancingIdea = false,
+                                serverBusyError = error.message,
+                            )
+                            is DomainError.TimeoutError -> it.copy(
+                                isEnhancingIdea = false,
+                                errorMessage = error.message,
+                                isTimeoutError = true,
+                            )
+                            else -> it.copy(
+                                isEnhancingIdea = false,
+                                errorMessage = error.message ?: "Failed to enhance idea.",
+                            )
+                        }
+                    }
+                },
+            )
         }
     }
 
@@ -245,9 +364,11 @@ class HomeViewModel @Inject constructor(
                 topic = form.topic.trim(),
                 duration = form.duration,
                 aspectRatio = form.aspectRatio,
-                visualStyle = form.visualStyle,
+                contentMode = form.contentMode,
+                visualStylePresetId = form.visualStylePresetId,
                 customStyleDescription = form.customStyleDescription.trim(),
                 language = form.language,
+                keepVisualPromptsEnglish = form.keepVisualPromptsEnglish,
                 targetAi = form.targetAi,
             )
             val result = projectRepository.createAndGenerateProject(

@@ -13,6 +13,8 @@ data class TokenUsage(
 enum class UsageActionType(val value: String) {
     GENERATE("generate"),
     REFINE("refine"),
+    ENHANCE_IDEA("enhance_idea"),
+    POLISH("polish"),
 }
 
 @Immutable
